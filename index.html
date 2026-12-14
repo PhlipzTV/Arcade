@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>the ARCADE.</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <!-- Startbildschirm / Pause -->
+  <div id="start" class="screen">
+    <div class="title-small">the</div>
+    <h1>ARCADE<span>.</span></h1>
+    <p class="sub">insert coin</p>
+    <button id="enter">▶ Eintreten</button>
+    <p class="controls">WASD laufen · Maus umsehen · Shift rennen · E spielen · Esc Pause</p>
+    <p id="webgl-error" class="hidden">Dein Browser kann kein 3D starten. Hier sind die Automaten als Liste:</p>
+    <div id="fallback-list" class="hidden"></div>
+  </div>
+
+  <!-- HUD -->
+  <div id="crosshair" class="hidden"></div>
+  <div id="prompt" class="hidden"></div>
+
+  <!-- Spiel-Fenster -->
+  <div id="game-overlay" class="hidden">
+    <div class="cabinet-frame">
+      <div class="game-head">
+        <span id="game-title"></span>
+        <span id="game-best"></span>
+        <button id="close-game">✕ Schließen (Esc)</button>
+      </div>
+      <canvas id="game-canvas" width="480" height="480"></canvas>
+    </div>
+  </div>
+
+  <script type="module" src="main.js"></script>
+</body>
+</html>
