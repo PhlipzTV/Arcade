@@ -1,0 +1,14 @@
+{
+  "name": "the ARCADE.",
+  "short_name": "ARCADE",
+  "description": "Eine begehbare Neon-Spielhalle im Browser",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "any",
+  "background_color": "#07040f",
+  "theme_color": "#07040f",
+  "icons": [
+    { "src": "icon.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

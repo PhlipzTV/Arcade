@@ -100,6 +100,13 @@ function fanfare() {
 }
 const jukebox = createJukebox(getAudio);
 
+// App im Hintergrund (Handy gesperrt, anderer Tab) -> Ton anhalten, sonst weiterspielen
+document.addEventListener('visibilitychange', () => {
+  if (!audioCtx) return;
+  if (document.hidden) audioCtx.suspend();
+  else audioCtx.resume();
+});
+
 // ======================================================================
 //  Tickets & gewonnene Preise (im Browser gespeichert)
 // ======================================================================
@@ -307,8 +314,12 @@ async function init3D() {
   // Schrift laden, damit die Automaten-Bildschirme richtig aussehen
   try { await document.fonts.load(`20px ${FONT}`); } catch { /* egal */ }
 
-  const renderer = new THREE.WebGLRenderer({ antialias: true });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  // Handy/Tablet: ohne Kantenglättung und mit etwas geringerer Auflösung – spart Akku,
+  // läuft flüssiger. Die Auflösung passt sich unten automatisch an (wenn es ruckelt).
+  const renderer = new THREE.WebGLRenderer({ antialias: !TOUCH, powerPreference: 'high-performance' });
+  const MAX_RATIO = Math.min(window.devicePixelRatio, TOUCH ? 1.5 : 2);
+  let pixelRatio = MAX_RATIO;
+  renderer.setPixelRatio(pixelRatio);
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.domElement.id = 'scene';
@@ -336,6 +347,10 @@ async function init3D() {
   };
   enterBtn.addEventListener('click', () => {
     coinSound();
+    // Handy/Tablet: Vollbild, damit keine Browser-Leisten im Weg sind (geht nicht überall)
+    if (TOUCH && !document.fullscreenElement) {
+      document.documentElement.requestFullscreen?.({ navigationUI: 'hide' })?.catch(() => {});
+    }
     resumeWalking();
   });
   resetTouch = () => {
@@ -542,7 +557,7 @@ async function init3D() {
     }
     if (nearest) {
       promptEl.innerHTML = TOUCH
-        ? `<b>▶ Antippen</b> – ${nearest.label}`
+        ? `<b>▶</b> ${nearest.label}`
         : `<b>E</b> – ${nearest.label}`;
       promptEl.style.borderColor = nearest.color;
       promptEl.classList.remove('hidden');
@@ -552,20 +567,60 @@ async function init3D() {
   }
 
   // ---------- Fenstergröße ----------
-  window.addEventListener('resize', () => {
-    camera.aspect = window.innerWidth / window.innerHeight;
+  // Hochkant (Handy) wäre der Blick sonst wie durch ein Schlüsselloch:
+  // der Blickwinkel wird so gewählt, dass man zur Seite immer genug sieht.
+  function fitCamera() {
+    const aspect = window.innerWidth / window.innerHeight;
+    camera.aspect = aspect;
+    const minSide = THREE.MathUtils.degToRad(72);   // mindestens so viel Breite im Blick
+    const v = THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(minSide / 2) / aspect));
+    camera.fov = Math.min(100, Math.max(70, v));
     camera.updateProjectionMatrix();
     renderer.setSize(window.innerWidth, window.innerHeight);
-  });
+  }
+  fitCamera();
+  window.addEventListener('resize', fitCamera);
+  window.addEventListener('orientationchange', () => setTimeout(fitCamera, 300));
+
+  // Ruckel-Wächter: misst die Bilder pro Sekunde und senkt/erhöht die Auflösung
+  let fpsFrames = 0;
+  let fpsTime = 0;
+  function adaptQuality(dt) {
+    fpsFrames++;
+    fpsTime += dt;
+    if (fpsTime < 2) return;
+    const fps = fpsFrames / fpsTime;
+    fpsFrames = 0;
+    fpsTime = 0;
+    let next = pixelRatio;
+    if (fps < 40) next = Math.max(0.6, pixelRatio - 0.2);
+    else if (fps > 57) next = Math.min(MAX_RATIO, pixelRatio + 0.1);
+    if (Math.abs(next - pixelRatio) > 0.01) {
+      pixelRatio = next;
+      renderer.setPixelRatio(pixelRatio);
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    }
+  }
 
   // ---------- Hauptschleife ----------
   const clock = new THREE.Clock();
   let wasInside = false;
   let welcomed = false;
+  let frozen = false;
   function animate() {
     requestAnimationFrame(animate);
-    const dt = Math.min(clock.getDelta(), 0.05);
+    const rawDt = clock.getDelta();
+    const dt = Math.min(rawDt, 0.05);
     const t = clock.elapsedTime;
+
+    // Während ein Minispiel offen ist, steht die Halle still – spart Akku auf dem Handy
+    if (inGame) {
+      if (frozen) return;
+      frozen = true;
+    } else {
+      frozen = false;
+      if (!document.hidden) adaptQuality(Math.min(rawDt, 0.25));
+    }
 
     if (controls.isLocked || touchActive) {
       let f = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0);
@@ -752,6 +807,32 @@ function placeMachines(scene) {
 //  (so funktionieren alle Spiele auf dem Handy, ohne sie umzubauen)
 // ======================================================================
 function setupGameTouch() {
+  // Steuerkreuz + A-Knopf unter/neben dem Spiel (nur Handy/Tablet)
+  if (TOUCH) {
+    $('gamepad').classList.remove('hidden');
+    for (const btn of document.querySelectorAll('#gamepad [data-key]')) {
+      const code = btn.dataset.key;
+      const key = code === 'Space' ? ' ' : code;
+      const down = (e) => {
+        e.preventDefault();
+        btn.classList.add('active');
+        navigator.vibrate?.(8);   // kurzes Brummen (nur Android)
+        window.dispatchEvent(new KeyboardEvent('keydown', { code, key, cancelable: true }));
+      };
+      const up = (e) => {
+        e.preventDefault();
+        if (!btn.classList.contains('active')) return;
+        btn.classList.remove('active');
+        window.dispatchEvent(new KeyboardEvent('keyup', { code, key }));
+      };
+      btn.addEventListener('pointerdown', down);
+      btn.addEventListener('pointerup', up);
+      btn.addEventListener('pointercancel', up);
+      btn.addEventListener('pointerleave', up);
+      btn.addEventListener('contextmenu', (e) => e.preventDefault());
+    }
+  }
+
   const press = (code) => {
     window.dispatchEvent(new KeyboardEvent('keydown', { code, key: code === 'Space' ? ' ' : code, cancelable: true }));
     window.dispatchEvent(new KeyboardEvent('keyup', { code, key: code === 'Space' ? ' ' : code }));

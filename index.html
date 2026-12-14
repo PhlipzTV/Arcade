@@ -2,7 +2,16 @@
 <html lang="de">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#07040f">
+  <!-- "Zum Home-Bildschirm hinzufügen" startet die Arcade wie eine App im Vollbild -->
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="ARCADE">
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="icon.png">
+  <link rel="apple-touch-icon" href="icon.png">
   <title>the ARCADE.</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -51,6 +60,16 @@
         <button id="close-game">✕ Schließen (Esc)</button>
       </div>
       <canvas id="game-canvas" width="480" height="480"></canvas>
+    </div>
+    <!-- Steuerkreuz + Knopf für Handy/Tablet -->
+    <div id="gamepad" class="hidden">
+      <div class="dpad">
+        <button data-key="ArrowUp" class="up" aria-label="hoch">▲</button>
+        <button data-key="ArrowLeft" class="left" aria-label="links">◀</button>
+        <button data-key="ArrowRight" class="right" aria-label="rechts">▶</button>
+        <button data-key="ArrowDown" class="down" aria-label="runter">▼</button>
+      </div>
+      <button data-key="Space" class="abtn" aria-label="Start / Aktion">A</button>
     </div>
   </div>
 

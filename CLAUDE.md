@@ -57,6 +57,14 @@ Dann im Browser `http://localhost:3000` bzw. `http://localhost:8000` öffnen.
 3. Texte auf dem Spielbildschirm in Englisch/Großbuchstaben halten (die Pixelschrift hat keine Umlaute).
 4. **Esc** ist reserviert (schließt das Spiel). Leertaste/Enter = Start/Neustart.
 5. Auf dem Handy wird Tippen zur Leertaste und Wischen zu Pfeiltasten – ein Spiel, das nur diese Tasten braucht, läuft also automatisch auch auf dem Handy.
+   Außerdem gibt es im Spiel-Fenster ein Steuerkreuz + A-Knopf (schickt Pfeiltasten/Leertaste, gedrückt halten geht auch).
+
+## Handy & Tablet
+- Erkennung: `TOUCH` in `main.js` (Touchscreen ohne feine Maus). Body bekommt die Klasse `touch`.
+- Laufen: linke Hälfte ziehen (Joystick), rechte Hälfte wischen (umsehen), Schild antippen (benutzen).
+- Leistung: keine Kantenglättung, Auflösung max. 1,5-fach und passt sich automatisch an (`adaptQuality`), Halle steht still, solange ein Spiel offen ist, keine Unschärfe-Effekte.
+- Blickwinkel passt sich dem Format an (`fitCamera`), damit man hochkant genug sieht.
+- Vollbild beim Eintreten (Android/iPad); „Zum Home-Bildschirm“ startet als App (`manifest.json`, `icon.png`).
 
 ## Geheimnisse (nicht verraten, wenn Phillip es selbst rausfinden will)
 - Code `↑↑↓↓←→←→` + Start am **???**-Automaten (oder `↑↑↓↓←→←→ B A` direkt in der Halle) = **PARTY MODE** (45 s Regenbogen-Licht, Musik, Konfetti). Beim ersten Mal +100 Tickets.
