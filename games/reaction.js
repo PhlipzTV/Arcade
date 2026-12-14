@@ -53,6 +53,7 @@ export function start(canvas, { best, sound }) {
   function onKey(e) {
     if (e.code !== 'Space' && e.code !== 'Enter') return;
     e.preventDefault();
+    if (e.repeat) return; // Taste gedrückt halten zählt nicht als neuer Druck
 
     if (state === 'idle' || state === 'result') {
       wait();

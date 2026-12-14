@@ -27,6 +27,7 @@ export function start(canvas, { color, best, sound }) {
   }
 
   function spawnFood() {
+    if (snake.length >= N * N) return { x: -1, y: -1 }; // Feld voll – kein Platz mehr
     let p;
     do {
       p = { x: Math.floor(Math.random() * N), y: Math.floor(Math.random() * N) };

@@ -68,18 +68,24 @@ function updateBest(id) {
 //  Sound (kleine Piepser, ganz ohne Dateien)
 // ======================================================================
 let audioCtx = null;
+function getAudio() {
+  audioCtx ??= new (window.AudioContext || window.webkitAudioContext)();
+  if (audioCtx.state === 'suspended') audioCtx.resume();   // iPhone: nach Pause wieder einschalten
+  return audioCtx;
+}
 function beep(freq = 880, dur = 0.08, type = 'square', vol = 0.05) {
   try {
-    audioCtx ??= new (window.AudioContext || window.webkitAudioContext)();
-    const o = audioCtx.createOscillator();
-    const g = audioCtx.createGain();
+    const ac = getAudio();
+    const now = ac.currentTime;
+    const o = ac.createOscillator();
+    const g = ac.createGain();
     o.type = type;
     o.frequency.value = freq;
-    g.gain.value = vol;
-    o.connect(g).connect(audioCtx.destination);
-    o.start();
-    g.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + dur);
-    o.stop(audioCtx.currentTime + dur);
+    g.gain.setValueAtTime(vol, now);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+    o.connect(g).connect(ac.destination);
+    o.start(now);
+    o.stop(now + dur);
   } catch { /* kein Sound, auch okay */ }
 }
 function coinSound() {
@@ -96,12 +102,17 @@ let stopGame = null;
 let currentMachine = null;
 let touchActive = false;     // Handy: gerade in der Halle unterwegs?
 let resumeWalking = null;    // wird von init3D gesetzt: zurück in die Halle
+let resetTouch = () => {};   // wird von init3D gesetzt: Joystick loslassen
+let openToken = 0;           // zählt Spiel-Starts, damit ein altes Laden kein Spiel doppelt startet
 
 async function openGame(machine) {
+  if (inGame) return;
   inGame = true;
   currentMachine = machine;
+  const token = ++openToken;
   if (controls?.isLocked) controls.unlock();
   touchActive = false;
+  resetTouch();
   touchUI.classList.add('hidden');
   coinSound();
 
@@ -119,7 +130,7 @@ async function openGame(machine) {
   }
   try {
     const mod = await machine.load();
-    if (currentMachine !== machine) return; // schon wieder geschlossen
+    if (token !== openToken || !inGame) return; // schon wieder geschlossen
     stopGame = mod.start(gameCanvas, {
       color: machine.color,
       best: storageFor(machine.id),
@@ -167,6 +178,8 @@ function showPause() {
 }
 
 closeBtn.addEventListener('click', () => closeGame(true));
+if (TOUCH) closeBtn.textContent = '✕ Schließen';
+document.addEventListener('pointerlockerror', () => { if (!inGame) showPause(); });
 setupGameTouch();
 window.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && inGame) closeGame(false);
@@ -242,13 +255,16 @@ async function init3D() {
     coinSound();
     resumeWalking();
   });
+  resetTouch = () => {
+    Object.assign(stick, { id: null, x: 0, y: 0 });
+    look.id = null;
+    stickBase.classList.add('hidden');
+  };
   pauseBtn.addEventListener('click', () => {
     touchActive = false;
     touchUI.classList.add('hidden');
     promptEl.classList.add('hidden');
-    Object.assign(stick, { id: null, x: 0, y: 0 });
-    look.id = null;
-    stickBase.classList.add('hidden');
+    resetTouch();
     showPause();
   });
   controls.addEventListener('lock', () => {
@@ -358,7 +374,9 @@ async function init3D() {
       const dz = c.group.position.z - camera.position.z;
       const d = Math.hypot(dx, dz);
       const facing = (dx * lookDir.x + dz * lookDir.z) / (d * len);
-      if (d < bestDist && facing > 0.5) {
+      // nur wenn man VOR dem Automaten steht (nicht dahinter oder daneben)
+      const inFront = -(dx * Math.sin(c.group.rotation.y) + dz * Math.cos(c.group.rotation.y)) / d > 0.4;
+      if (d < bestDist && facing > 0.5 && inFront) {
         bestDist = d;
         nearest = c;
       }
@@ -454,7 +472,7 @@ function screenTexture(machine, on) {
     g.shadowBlur = 0;
     g.fillStyle = '#fff';
     g.font = `11px ${FONT}`;
-    g.fillText(machine.load ? 'PRESS E' : 'COMING SOON', 128, 145);
+    g.fillText(machine.load ? (TOUCH ? 'TAP TO PLAY' : 'PRESS E') : 'COMING SOON', 128, 145);
   }
 
   // Scanlines für Röhren-Look
