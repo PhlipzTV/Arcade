@@ -9,6 +9,10 @@ import { buildWorld, MACHINE_SPOTS, SPAWN, WORLD_LIMIT, FONT, NEON } from './wor
 const SPEED = 4.5;                          // Laufgeschwindigkeit
 const RADIUS = 0.35;                        // "Körperbreite" für Kollision
 const INTERACT_DISTANCE = 2.6;              // wie nah man an einen Automaten muss
+const LOOK_SPEED = 0.005;                   // wie schnell man sich per Wischen umsieht
+
+// Handy/Tablet? (Finger statt Maus – dort gibt es keine Maus-Übernahme)
+const TOUCH = navigator.maxTouchPoints > 0 && matchMedia('(pointer: coarse)').matches;
 
 // ======================================================================
 //  DOM
@@ -23,6 +27,17 @@ const gameCanvas = $('game-canvas');
 const gameTitle = $('game-title');
 const gameBest = $('game-best');
 const closeBtn = $('close-game');
+const touchUI = $('touch-ui');
+const stickBase = $('stick-base');
+const stickKnob = $('stick-knob');
+const pauseBtn = $('pause-btn');
+const touchHelp = document.querySelector('.touch-help');
+
+// Steuerungs-Hinweis auf dem Startbildschirm passend zum Gerät
+if (TOUCH) {
+  $('controls-hint').textContent = 'Links ziehen = laufen · Rechts wischen = umsehen · Schild antippen = spielen';
+  document.body.classList.add('touch');
+}
 
 // ======================================================================
 //  Highscores (im Browser gespeichert)
@@ -79,11 +94,15 @@ let controls = null;
 let inGame = false;
 let stopGame = null;
 let currentMachine = null;
+let touchActive = false;     // Handy: gerade in der Halle unterwegs?
+let resumeWalking = null;    // wird von init3D gesetzt: zurück in die Halle
 
 async function openGame(machine) {
   inGame = true;
   currentMachine = machine;
   if (controls?.isLocked) controls.unlock();
+  touchActive = false;
+  touchUI.classList.add('hidden');
   coinSound();
 
   startScreen.classList.add('hidden');
@@ -119,7 +138,7 @@ function closeGame(relock) {
   currentMachine = null;
   inGame = false;
   overlay.classList.add('hidden');
-  if (relock && controls) controls.lock();
+  if (relock && resumeWalking) resumeWalking();
   else showPause();
 }
 
@@ -148,6 +167,7 @@ function showPause() {
 }
 
 closeBtn.addEventListener('click', () => closeGame(true));
+setupGameTouch();
 window.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && inGame) closeGame(false);
 });
@@ -207,9 +227,29 @@ async function init3D() {
   controls = new PointerLockControls(camera, document.body);
   scene.add(controls.getObject());
 
+  // Handy: kein Maus-Fangen, stattdessen Joystick + Wischen
+  resumeWalking = () => {
+    if (TOUCH) {
+      touchActive = true;
+      startScreen.classList.add('hidden');
+      touchUI.classList.remove('hidden');
+      setTimeout(() => touchHelp.classList.add('fade'), 5000);   // Hinweis nach 5 s ausblenden
+    } else {
+      controls.lock();
+    }
+  };
   enterBtn.addEventListener('click', () => {
     coinSound();
-    controls.lock();
+    resumeWalking();
+  });
+  pauseBtn.addEventListener('click', () => {
+    touchActive = false;
+    touchUI.classList.add('hidden');
+    promptEl.classList.add('hidden');
+    Object.assign(stick, { id: null, x: 0, y: 0 });
+    look.id = null;
+    stickBase.classList.add('hidden');
+    showPause();
   });
   controls.addEventListener('lock', () => {
     startScreen.classList.add('hidden');
@@ -234,6 +274,68 @@ async function init3D() {
     if (e.code === 'KeyE' && controls.isLocked && nearest) openGame(nearest.machine);
   });
   window.addEventListener('keyup', (e) => { keys[e.code] = false; });
+
+  // ---------- Touch: linker Daumen = Joystick, rechter Daumen = umsehen ----------
+  const stick = { id: null, cx: 0, cy: 0, x: 0, y: 0 };
+  const look = { id: null, x: 0, y: 0 };
+  const euler = new THREE.Euler(0, 0, 0, 'YXZ');
+  const STICK_R = 50;
+  const canvasEl = renderer.domElement;
+  canvasEl.addEventListener('touchstart', (e) => {
+    if (!touchActive) return;
+    e.preventDefault();
+    for (const tp of e.changedTouches) {
+      if (tp.clientX < window.innerWidth / 2 && stick.id === null) {
+        Object.assign(stick, { id: tp.identifier, cx: tp.clientX, cy: tp.clientY, x: 0, y: 0 });
+        stickBase.style.left = tp.clientX + 'px';
+        stickBase.style.top = tp.clientY + 'px';
+        stickKnob.style.transform = 'translate(-50%, -50%)';
+        stickBase.classList.remove('hidden');
+      } else if (look.id === null) {
+        Object.assign(look, { id: tp.identifier, x: tp.clientX, y: tp.clientY });
+      }
+    }
+  }, { passive: false });
+  canvasEl.addEventListener('touchmove', (e) => {
+    if (!touchActive) return;
+    e.preventDefault();
+    for (const tp of e.changedTouches) {
+      if (tp.identifier === stick.id) {
+        let dx = tp.clientX - stick.cx;
+        let dy = tp.clientY - stick.cy;
+        const d = Math.hypot(dx, dy);
+        if (d > STICK_R) { dx *= STICK_R / d; dy *= STICK_R / d; }
+        stick.x = dx / STICK_R;
+        stick.y = dy / STICK_R;
+        stickKnob.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
+      } else if (tp.identifier === look.id) {
+        euler.setFromQuaternion(camera.quaternion);
+        euler.y -= (tp.clientX - look.x) * LOOK_SPEED;
+        euler.x -= (tp.clientY - look.y) * LOOK_SPEED;
+        euler.x = Math.max(-1.4, Math.min(1.4, euler.x));
+        camera.quaternion.setFromEuler(euler);
+        look.x = tp.clientX;
+        look.y = tp.clientY;
+      }
+    }
+  }, { passive: false });
+  const endTouch = (e) => {
+    for (const tp of e.changedTouches) {
+      if (tp.identifier === stick.id) {
+        Object.assign(stick, { id: null, x: 0, y: 0 });
+        stickBase.classList.add('hidden');
+      } else if (tp.identifier === look.id) {
+        look.id = null;
+      }
+    }
+  };
+  canvasEl.addEventListener('touchend', endTouch);
+  canvasEl.addEventListener('touchcancel', endTouch);
+
+  // Hinweis-Schild antippen = Spiel starten
+  promptEl.addEventListener('click', () => {
+    if (touchActive && nearest) openGame(nearest.machine);
+  });
 
   // ---------- Kollision ----------
   // Wände, Theken, Automaten usw. sind Kästen – in die darf man nicht hineinlaufen
@@ -262,7 +364,9 @@ async function init3D() {
       }
     }
     if (nearest) {
-      promptEl.innerHTML = `<b>E</b> – ${nearest.machine.title} spielen`;
+      promptEl.innerHTML = TOUCH
+        ? `<b>▶ Antippen</b> – ${nearest.machine.title} spielen`
+        : `<b>E</b> – ${nearest.machine.title} spielen`;
       promptEl.style.borderColor = nearest.machine.color;
       promptEl.classList.remove('hidden');
     } else {
@@ -284,11 +388,16 @@ async function init3D() {
     const dt = Math.min(clock.getDelta(), 0.05);
     const t = clock.elapsedTime;
 
-    if (controls.isLocked) {
-      const f = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0);
-      const r = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0);
-      const run = keys.ShiftLeft || keys.ShiftRight ? 1.7 : 1;
-      const len = Math.hypot(f, r) || 1;
+    if (controls.isLocked || touchActive) {
+      let f = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0);
+      let r = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0);
+      let run = keys.ShiftLeft || keys.ShiftRight ? 1.7 : 1;
+      if (touchActive && (stick.x || stick.y)) {
+        f = -stick.y;
+        r = stick.x;
+        run = Math.hypot(f, r) > 0.9 ? 1.4 : 1;   // Joystick ganz raus = schneller
+      }
+      const len = Math.max(1, Math.hypot(f, r));
       const pos = camera.position;
 
       // erst vorwärts, dann seitwärts – so kann man an Wänden "entlang rutschen"
@@ -445,4 +554,31 @@ function placeMachines(scene) {
     cab.machine = machine;
     return cab;
   });
+}
+
+// ======================================================================
+//  Touch in den Minispielen: Tippen = Leertaste, Wischen = Pfeiltaste
+//  (so funktionieren alle Spiele auf dem Handy, ohne sie umzubauen)
+// ======================================================================
+function setupGameTouch() {
+  const press = (code) => {
+    window.dispatchEvent(new KeyboardEvent('keydown', { code, key: code === 'Space' ? ' ' : code, cancelable: true }));
+    window.dispatchEvent(new KeyboardEvent('keyup', { code, key: code === 'Space' ? ' ' : code }));
+  };
+  let sx = 0;
+  let sy = 0;
+  gameCanvas.addEventListener('touchstart', (e) => {
+    e.preventDefault();
+    sx = e.changedTouches[0].clientX;
+    sy = e.changedTouches[0].clientY;
+  }, { passive: false });
+  gameCanvas.addEventListener('touchmove', (e) => e.preventDefault(), { passive: false });
+  gameCanvas.addEventListener('touchend', (e) => {
+    e.preventDefault();
+    const dx = e.changedTouches[0].clientX - sx;
+    const dy = e.changedTouches[0].clientY - sy;
+    if (Math.hypot(dx, dy) < 25) press('Space');
+    else if (Math.abs(dx) > Math.abs(dy)) press(dx > 0 ? 'ArrowRight' : 'ArrowLeft');
+    else press(dy > 0 ? 'ArrowDown' : 'ArrowUp');
+  }, { passive: false });
 }

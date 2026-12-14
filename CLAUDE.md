@@ -67,7 +67,7 @@ Dann im Browser `http://localhost:3000` bzw. `http://localhost:8000` öffnen.
 - [ ] Gesamt-Highscore-Tafel an der Wand
 - [x] Deko: Empfang mit Preistafel, Ticket-Automat, Preis-Theke, Greifautomat, Air-Hockey, Chill-Ecke, Snack-/Getränkeautomat
 - [ ] Stores draußen (Platz ist da: helle Fläche rund ums Gebäude, Straße davor)
-- [ ] Handy-Steuerung (Joystick auf dem Bildschirm)
+- [x] Handy-Steuerung: links ziehen = Joystick, rechts wischen = umsehen, Schild antippen = spielen; in Spielen Tippen = Leertaste, Wischen = Pfeiltaste
 - [ ] Veröffentlichen über Cloudflare Pages
 
 ## Veröffentlichen

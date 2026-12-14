@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
   <title>the ARCADE.</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -24,7 +24,7 @@
     <h1>ARCADE<span>.</span></h1>
     <p class="sub">insert coin</p>
     <button id="enter">▶ Eintreten</button>
-    <p class="controls">WASD laufen · Maus umsehen · Shift rennen · E spielen · Esc Pause</p>
+    <p class="controls" id="controls-hint">WASD laufen · Maus umsehen · Shift rennen · E spielen · Esc Pause</p>
     <p id="webgl-error" class="hidden">Dein Browser kann kein 3D starten. Hier sind die Automaten als Liste:</p>
     <div id="fallback-list" class="hidden"></div>
   </div>
@@ -32,6 +32,13 @@
   <!-- HUD -->
   <div id="crosshair" class="hidden"></div>
   <div id="prompt" class="hidden"></div>
+
+  <!-- Handy-Steuerung -->
+  <div id="touch-ui" class="hidden">
+    <button id="pause-btn" aria-label="Pause">❚❚</button>
+    <div class="touch-help">◀ ziehen = laufen &nbsp;·&nbsp; wischen = umsehen ▶</div>
+  </div>
+  <div id="stick-base" class="hidden"><div id="stick-knob"></div></div>
 
   <!-- Spiel-Fenster -->
   <div id="game-overlay" class="hidden">
