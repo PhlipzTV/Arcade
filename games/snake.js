@@ -1,7 +1,7 @@
 // SNAKE – Pfeiltasten oder WASD.
 // Jedes Spiel exportiert start(canvas, { color, best, sound }) und gibt eine Stopp-Funktion zurück.
 
-export function start(canvas, { color, best, sound }) {
+export function start(canvas, { color, best, sound, tickets }) {
   const g = canvas.getContext('2d');
   const N = 20;                 // Felder pro Reihe
   const S = canvas.width / N;   // Größe eines Feldes in Pixeln
@@ -61,6 +61,7 @@ export function start(canvas, { color, best, sound }) {
       sound(110, 0.4, 'sawtooth');
       const b = best.get();
       if (b === null || score > b) best.set(score);
+      if (score > 0) tickets?.(score);   // 1 Ticket pro Futter
       draw();
       return;
     }

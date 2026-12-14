@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { PointerLockControls } from 'three/addons/controls/PointerLockControls.js';
-import { MACHINES } from './machines.js';
-import { buildWorld, MACHINE_SPOTS, SPAWN, WORLD_LIMIT, FONT, NEON } from './world.js';
+import { MACHINES, PROP_GAMES } from './machines.js';
+import { buildWorld, MACHINE_SPOTS, SPAWN, WORLD_LIMIT, FONT, NEON, PRIZES, insideHall } from './world.js';
+import { createJukebox } from './music.js';
 
 // ======================================================================
 //  Einstellungen
@@ -32,6 +33,8 @@ const stickBase = $('stick-base');
 const stickKnob = $('stick-knob');
 const pauseBtn = $('pause-btn');
 const touchHelp = document.querySelector('.touch-help');
+const hud = $('hud');
+const toastEl = $('toast');
 
 // Steuerungs-Hinweis auf dem Startbildschirm passend zum Gerät
 if (TOUCH) {
@@ -59,7 +62,7 @@ function storageFor(id) {
 }
 
 function updateBest(id) {
-  const m = MACHINES.find((x) => x.id === id);
+  const m = MACHINES.find((x) => x.id === id) || PROP_GAMES[id];
   const v = storageFor(id).get();
   gameBest.textContent = v === null ? '' : `BEST: ${v}${m?.unit || ''}`;
 }
@@ -92,6 +95,79 @@ function coinSound() {
   beep(988, 0.08);
   setTimeout(() => beep(1319, 0.25), 80);
 }
+function fanfare() {
+  [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => beep(f, i === 3 ? 0.4 : 0.1), i * 110));
+}
+const jukebox = createJukebox(getAudio);
+
+// ======================================================================
+//  Tickets & gewonnene Preise (im Browser gespeichert)
+// ======================================================================
+function load(key, fallback) {
+  try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; }
+}
+function save(key, v) {
+  try { localStorage.setItem(key, JSON.stringify(v)); } catch { /* egal */ }
+}
+let tickets = load('arcade-tickets', 0);
+let myPrizes = load('arcade-prizes', {});   // { 'ROBOT': 2, ... }
+const prizeCount = () => Object.values(myPrizes).reduce((a, b) => a + b, 0);
+
+function updateHud() {
+  hud.innerHTML = `<span>🎟 ${tickets}</span><span>🏆 ${prizeCount()}</span>`;
+}
+function addTickets(n) {
+  n = Math.max(0, Math.round(n));
+  if (!n) return;
+  tickets += n;
+  save('arcade-tickets', tickets);
+  updateHud();
+  toast(`+${n} 🎟`, '#ffe600', 1200);
+}
+updateHud();
+
+// kleine Nachricht oben auf dem Bildschirm
+let toastTimer = null;
+function toast(text, color = '#ff2bd6', ms = 2200) {
+  toastEl.textContent = text;
+  toastEl.style.borderColor = color;
+  toastEl.classList.remove('hidden');
+  toastEl.classList.remove('show');
+  void toastEl.offsetWidth;          // Animation neu starten
+  toastEl.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toastEl.classList.add('hidden'), ms);
+}
+
+// Konfetti-Regen (bunte Schnipsel, die herunterfallen)
+function confetti(n = 90) {
+  const colors = ['#ff2bd6', '#00e5ff', '#ffe600', '#39ff14', '#7c4dff', '#ff8a00'];
+  for (let i = 0; i < n; i++) {
+    const c = document.createElement('div');
+    c.className = 'confetti';
+    c.style.left = Math.random() * 100 + 'vw';
+    c.style.background = colors[i % colors.length];
+    c.style.animationDuration = 1.8 + Math.random() * 1.8 + 's';
+    c.style.animationDelay = Math.random() * 0.5 + 's';
+    c.style.setProperty('--drift', (Math.random() - 0.5) * 200 + 'px');
+    document.body.appendChild(c);
+    setTimeout(() => c.remove(), 4500);
+  }
+}
+
+// ======================================================================
+//  Party-Modus (Geheimcode!)
+// ======================================================================
+let partyUntil = 0;
+function startParty() {
+  partyUntil = performance.now() + 45000;
+  jukebox.play(1);
+  if (inGame) jukebox.duck(true);
+  confetti(140);
+  toast('🎉 PARTY MODE! 🎉', '#39ff14', 3500);
+}
+window.addEventListener('arcade:party', startParty);
+const partyOn = () => performance.now() < partyUntil;
 
 // ======================================================================
 //  Spiele öffnen / schließen
@@ -104,6 +180,7 @@ let touchActive = false;     // Handy: gerade in der Halle unterwegs?
 let resumeWalking = null;    // wird von init3D gesetzt: zurück in die Halle
 let resetTouch = () => {};   // wird von init3D gesetzt: Joystick loslassen
 let openToken = 0;           // zählt Spiel-Starts, damit ein altes Laden kein Spiel doppelt startet
+let onGameClosed = () => {}; // wird von init3D gesetzt: z. B. Ruhmeshalle neu zeichnen
 
 async function openGame(machine) {
   if (inGame) return;
@@ -114,6 +191,8 @@ async function openGame(machine) {
   touchActive = false;
   resetTouch();
   touchUI.classList.add('hidden');
+  hud.classList.add('hidden');
+  jukebox.duck(true);
   coinSound();
 
   startScreen.classList.add('hidden');
@@ -135,6 +214,7 @@ async function openGame(machine) {
       color: machine.color,
       best: storageFor(machine.id),
       sound: beep,
+      tickets: addTickets,
     });
   } catch (err) {
     console.error(err);
@@ -149,6 +229,8 @@ function closeGame(relock) {
   currentMachine = null;
   inGame = false;
   overlay.classList.add('hidden');
+  jukebox.duck(false);
+  onGameClosed();
   if (relock && resumeWalking) resumeWalking();
   else showPause();
 }
@@ -246,6 +328,7 @@ async function init3D() {
       touchActive = true;
       startScreen.classList.add('hidden');
       touchUI.classList.remove('hidden');
+      hud.classList.remove('hidden');
       setTimeout(() => touchHelp.classList.add('fade'), 5000);   // Hinweis nach 5 s ausblenden
     } else {
       controls.lock();
@@ -270,6 +353,7 @@ async function init3D() {
   controls.addEventListener('lock', () => {
     startScreen.classList.add('hidden');
     crosshair.classList.remove('hidden');
+    hud.classList.remove('hidden');
   });
   controls.addEventListener('unlock', () => {
     crosshair.classList.add('hidden');
@@ -282,12 +366,86 @@ async function init3D() {
   const cabinets = placeMachines(scene);
   const solids = [...world.colliders, ...cabinets.map((c) => c.box)];
 
+  // ---------- Alles, womit man etwas machen kann ----------
+  const SNACKS = ['🍫 CHOCO BAR', '🍿 POPCORN', '🍬 GUMMY BEARS', '🥨 PRETZEL', '🍪 COOKIE'];
+  const DRINKS = ['🥤 NEON COLA', '🧃 PIXEL JUICE', '🥛 MILKSHAKE', '🫧 BUBBLE SODA', '⚡ ENERGY 8-BIT'];
+  const pick = (list) => list[Math.floor(Math.random() * list.length)];
+  const clunk = () => { beep(140, 0.08, 'square', 0.08); setTimeout(() => beep(90, 0.15, 'square', 0.08), 260); };
+  const ACTIONS = {
+    bell: () => {
+      beep(1568, 0.7, 'sine', 0.09);
+      beep(3136, 0.4, 'sine', 0.03);
+      toast(pick(['🔔 DING! Niemand da – alle sind am Spielen.', '🔔 DING! „Bin gleich da!“', '🔔 DING DING DING!']), '#00e5ff');
+    },
+    snack: () => { clunk(); toast(pick(SNACKS) + '!', '#ff8a00'); },
+    drink: () => { clunk(); setTimeout(() => beep(900, 0.3, 'sine', 0.03), 450); toast(pick(DRINKS) + '!', '#00e5ff'); },
+    kiosk: () => {
+      for (let i = 0; i < 4; i++) setTimeout(() => beep(1200, 0.03, 'square', 0.03), i * 70);
+      toast(`🎟 Du hast ${tickets} Tickets · 🏆 ${prizeCount()} Preise`, '#ff8a00', 3000);
+    },
+    prizes: () => {
+      const prize = PRIZES.find((p) => p.price <= tickets);
+      if (!prize) {
+        const cheapest = PRIZES[PRIZES.length - 1];
+        beep(200, 0.2, 'sawtooth');
+        toast(`Noch zu wenig Tickets – ${cheapest.name} kostet ${cheapest.price} 🎟`, '#ff3b3b', 3000);
+        return;
+      }
+      tickets -= prize.price;
+      myPrizes[prize.name] = (myPrizes[prize.name] || 0) + 1;
+      save('arcade-tickets', tickets);
+      save('arcade-prizes', myPrizes);
+      updateHud();
+      fanfare();
+      confetti();
+      toast(`🏆 ${prize.name} gewonnen! (−${prize.price} 🎟)`, '#39ff14', 3200);
+    },
+    claw: () => openGame(PROP_GAMES.claw),
+    hockey: () => openGame(PROP_GAMES.hockey),
+    jukebox: () => {
+      const name = jukebox.next();
+      toast(name ? `♪ ${name}` : '♪ Musik aus', '#ffe600');
+    },
+  };
+  const interactables = [
+    ...cabinets.map((c) => ({
+      x: c.group.position.x, z: c.group.position.z,
+      nx: Math.sin(c.group.rotation.y), nz: Math.cos(c.group.rotation.y),
+      label: `${c.machine.title} spielen`, color: c.machine.color,
+      action: () => openGame(c.machine),
+    })),
+    ...world.spots.map((s) => ({ ...s, action: ACTIONS[s.id] })),
+  ];
+
+  // ---------- Ruhmeshalle ----------
+  const ALL_GAMES = [...MACHINES.filter((m) => m.load && m.id !== 'secret'), ...Object.values(PROP_GAMES)];
+  function drawFame() {
+    world.fame.draw([
+      ...ALL_GAMES.map((m) => {
+        const v = storageFor(m.id).get();
+        return { title: m.title, value: v === null ? '---' : `${v}${m.unit || ''}`, color: m.color };
+      }),
+      { title: 'TICKETS', value: String(tickets), color: '#ffe600' },
+      { title: 'PRIZES', value: String(prizeCount()), color: '#39ff14' },
+    ]);
+  }
+  drawFame();
+  onGameClosed = drawFame;
+
   // ---------- Tastatur ----------
   const keys = {};
   let nearest = null;
+  const KONAMI = ['ArrowUp', 'ArrowUp', 'ArrowDown', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ArrowLeft', 'ArrowRight', 'KeyB', 'KeyA'];
+  let konami = 0;
   window.addEventListener('keydown', (e) => {
     keys[e.code] = true;
-    if (e.code === 'KeyE' && controls.isLocked && nearest) openGame(nearest.machine);
+    if (e.repeat) return;
+    if (e.code === 'KeyE' && controls.isLocked && nearest) nearest.action();
+    // Geheimcode auch direkt in der Halle: ↑↑↓↓←→←→ B A
+    if (controls.isLocked) {
+      konami = e.code === KONAMI[konami] ? konami + 1 : (e.code === KONAMI[0] ? 1 : 0);
+      if (konami === KONAMI.length) { konami = 0; startParty(); }
+    }
   });
   window.addEventListener('keyup', (e) => { keys[e.code] = false; });
 
@@ -350,7 +508,7 @@ async function init3D() {
 
   // Hinweis-Schild antippen = Spiel starten
   promptEl.addEventListener('click', () => {
-    if (touchActive && nearest) openGame(nearest.machine);
+    if (touchActive && nearest) nearest.action();
   });
 
   // ---------- Kollision ----------
@@ -369,23 +527,23 @@ async function init3D() {
     const len = Math.hypot(lookDir.x, lookDir.z) || 1;
     nearest = null;
     let bestDist = INTERACT_DISTANCE;
-    for (const c of cabinets) {
-      const dx = c.group.position.x - camera.position.x;
-      const dz = c.group.position.z - camera.position.z;
-      const d = Math.hypot(dx, dz);
+    for (const it of interactables) {
+      const dx = it.x - camera.position.x;
+      const dz = it.z - camera.position.z;
+      const d = Math.hypot(dx, dz) || 0.001;
       const facing = (dx * lookDir.x + dz * lookDir.z) / (d * len);
-      // nur wenn man VOR dem Automaten steht (nicht dahinter oder daneben)
-      const inFront = -(dx * Math.sin(c.group.rotation.y) + dz * Math.cos(c.group.rotation.y)) / d > 0.4;
-      if (d < bestDist && facing > 0.5 && inFront) {
+      // nur wenn man VOR dem Ding steht (nicht dahinter oder daneben)
+      const inFront = it.nx === undefined || -(dx * it.nx + dz * it.nz) / d > 0.4;
+      if (d < Math.min(bestDist, it.reach || INTERACT_DISTANCE) && facing > 0.5 && inFront) {
         bestDist = d;
-        nearest = c;
+        nearest = it;
       }
     }
     if (nearest) {
       promptEl.innerHTML = TOUCH
-        ? `<b>▶ Antippen</b> – ${nearest.machine.title} spielen`
-        : `<b>E</b> – ${nearest.machine.title} spielen`;
-      promptEl.style.borderColor = nearest.machine.color;
+        ? `<b>▶ Antippen</b> – ${nearest.label}`
+        : `<b>E</b> – ${nearest.label}`;
+      promptEl.style.borderColor = nearest.color;
       promptEl.classList.remove('hidden');
     } else {
       promptEl.classList.add('hidden');
@@ -401,6 +559,8 @@ async function init3D() {
 
   // ---------- Hauptschleife ----------
   const clock = new THREE.Clock();
+  let wasInside = false;
+  let welcomed = false;
   function animate() {
     requestAnimationFrame(animate);
     const dt = Math.min(clock.getDelta(), 0.05);
@@ -431,7 +591,19 @@ async function init3D() {
       pos.y = 1.7 + (moving ? Math.sin(t * 10 * run) * 0.04 : 0);
 
       updateNearest();
+
+      // Türglocke beim Betreten der Halle
+      const inside = insideHall(pos);
+      if (inside && !wasInside) {
+        beep(1319, 0.35, 'sine', 0.07);
+        setTimeout(() => beep(1047, 0.5, 'sine', 0.07), 280);
+        if (!welcomed) { welcomed = true; toast('WELCOME TO THE ARCADE!', '#00e5ff', 2500); }
+      }
+      wasInside = inside;
     }
+
+    const party = partyOn();
+    world.update(t, dt, { player: camera.position, beat: jukebox.beat(), songName: jukebox.songName, party });
 
     // Bildschirme blinken "PRESS E"
     cabinets.forEach((c, i) => {

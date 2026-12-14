@@ -1,7 +1,7 @@
 // REACTION – Leertaste drücken, sobald der Bildschirm grün wird.
 // Weniger Millisekunden = besser.
 
-export function start(canvas, { best, sound }) {
+export function start(canvas, { best, sound, tickets }) {
   const g = canvas.getContext('2d');
   const W = canvas.width;
   const H = canvas.height;
@@ -71,6 +71,7 @@ export function start(canvas, { best, sound }) {
       const b = best.get();
       const record = b === null || ms < b;
       if (record) best.set(ms);
+      tickets?.(ms < 200 ? 10 : ms < 250 ? 6 : ms < 300 ? 4 : ms < 400 ? 2 : 1);
       screen('#111', [
         [`${ms} MS`, 34, 200],
         [record ? 'NEW RECORD!' : `BEST: ${b} MS`, 14, 260, record ? '#39ff14' : '#ffe600'],

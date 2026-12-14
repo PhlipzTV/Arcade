@@ -18,6 +18,19 @@ export const WORLD_LIMIT = 90;                 // so weit kann man draußen lauf
 const SKY = 0xf3f3f7;
 const STREET_Z = FACADE + 14;                  // Mitte der Straße
 
+// Gewinne an der Preis-Theke (Preis in Tickets) – auch für main.js
+export const PRIZES = [
+  { name: 'SUPER TEDDY', price: 500 },
+  { name: 'ROBOT', price: 200 },
+  { name: 'BOUNCY BALL', price: 80 },
+  { name: 'ROCKET', price: 40 },
+  { name: 'CANDY', price: 10 },
+];
+
+// Tanzfläche (Mitte vorne) und Jukebox daneben
+const DANCE = { x: 0, z: 3.7, n: 5, tile: 0.8 };
+const JUKEBOX = { x: DANCE.x + 2.75, z: DANCE.z };
+
 // ----------------------------------------------------------------------
 //  Stellplätze der Automaten (Reihenfolge = Reihenfolge in machines.js)
 //  rot = Blickrichtung: 0 = zum Eingang, Math.PI = zur Rückwand
@@ -184,8 +197,50 @@ export function buildWorld(scene, renderer) {
   buildLounge(scene, solid);
   buildSecretCorner(scene);
   buildWallDecor(scene);
+  const openSign = scene.userData.openSign;
+  const hallLights = scene.userData.lights;
+  const dance = buildDanceFloor(scene);
+  const jukebox = buildJukebox(scene, solid);
+  const fame = buildHallOfFame(scene);
+  const cars = buildCars(scene);
 
-  return { colliders, pulse };
+  // Dinge, mit denen man etwas machen kann (Position, Vorderseite, Text, Farbe)
+  const R = -HALL.w / 2;
+  const spots = [
+    { id: 'bell', x: R + 2.4, z: FRONT - 4, nx: 1, nz: 0, label: 'Klingeln', color: '#00e5ff' },
+    { id: 'snack', x: R + 0.45, z: FRONT - 8.6, nx: 1, nz: 0, label: 'Snack ziehen', color: '#ff8a00' },
+    { id: 'drink', x: R + 0.45, z: FRONT - 7.4, nx: 1, nz: 0, label: 'Getränk ziehen', color: '#00e5ff' },
+    { id: 'kiosk', x: 4.5, z: FRONT - 3.5, nx: -1, nz: 0, label: 'Tickets zählen', color: '#ff8a00' },
+    { id: 'prizes', x: -R - 2.4, z: FRONT - 5, nx: -1, nz: 0, label: 'Tickets eintauschen', color: '#ff2bd6', reach: 3 },
+    { id: 'claw', ...xz(islandSpot(0)), nx: 0, nz: 1, label: 'CLAW spielen', color: '#ff2bd6' },
+    { id: 'hockey', x: 5.5, z: -6.5, label: 'AIR HOCKEY spielen', color: '#00e5ff' },
+    { id: 'jukebox', x: JUKEBOX.x, z: JUKEBOX.z, nx: -1, nz: 0, label: 'Musik wechseln', color: '#ffe600' },
+  ];
+
+  // jedes Bild aufrufen: Lichter, Tanzfläche, Autos ...
+  function update(t, dt, state) {
+    dance.update(t, dt, state);
+    jukebox.update(t, state);
+    cars.update(dt);
+    // das OPEN-Schild flackert ab und zu wie eine alte Neonröhre
+    const flick = Math.sin(t * 13) > 0.97 || (Math.floor(t * 7) % 37 === 0);
+    openSign.color.setScalar(flick ? 0.25 : 1);
+    // Party: alle Lampen wechseln die Farbe im Takt
+    hallLights.forEach((l, i) => {
+      if (state.party) l.color.setHSL((t * 0.4 + i * 0.17) % 1, 1, 0.5);
+      else l.color.copy(l.userData.base);
+      l.intensity = state.party ? 30 + 30 * state.beat : 40;
+    });
+  }
+
+  return { colliders, pulse, spots, update, fame, insideHall };
+}
+
+const xz = (p) => ({ x: p.x, z: p.z });
+
+// steht man gerade drinnen?
+export function insideHall(pos) {
+  return Math.abs(pos.x) < HALL.w / 2 && Math.abs(pos.z) < HALL.d / 2;
 }
 
 // ======================================================================
@@ -320,7 +375,7 @@ function buildHall(scene, aniso, pulse, solid) {
   const outSign = plane(scene, facadeSignTex(), 10, 2.5, [0, h - 1.4, fz + 0.01]);
   pulse.push(outSign.material);
   // "OPEN"-Schild neben der Tür
-  plane(scene, neonSignTex('OPEN', '#ff3b3b', 512, 256, 90), 1.6, 0.8, [3.4, 2.2, fz + 0.01]);
+  scene.userData.openSign = plane(scene, neonSignTex('OPEN', '#ff3b3b', 512, 256, 90), 1.6, 0.8, [3.4, 2.2, fz + 0.01]).material;
 
   // Schild innen an der Rückwand
   const inSign = plane(scene, neonSignTex('ARCADE', '#ff2bd6'), 10, 2.5, [0, h - 1.6, -d / 2 + 0.05]);
@@ -341,10 +396,13 @@ function buildHall(scene, aniso, pulse, solid) {
     [0, -1.5, NEON.purple],
     [-7, FRONT - 4, 0xffc48a], [7, FRONT - 4, 0xffc48a],   // warmes Licht an Empfang und Preis-Theke
   ];
+  scene.userData.lights = [];
   for (const [x, z, color] of lights) {
     const l = new THREE.PointLight(color, 40, 22, 2);
     l.position.set(x, h - 0.8, z);
+    l.userData.base = new THREE.Color(color);
     scene.add(l);
+    scene.userData.lights.push(l);
   }
 }
 
@@ -418,10 +476,10 @@ function buildReception(scene, solid) {
   onWall(scene, 'left', neonSignTex('WELCOME', '#00e5ff'), 5, 1.25, z, 4.6);
   onWall(scene, 'left', boardTex(768, 512, '#ffe600', [
     ['PRICE LIST', 40, '#ffe600', 80],
-    [row('1 COIN', '1 PLAY'), 26, '#fff', 180],
-    [row('10 COINS', '5 EUR'), 26, '#fff', 240],
-    [row('25 COINS', '10 EUR'), 26, '#fff', 300],
-    [row('PARTY', 'ASK US!'), 26, '#fff', 360],
+    [row('ALL GAMES', 'FREE!'), 26, '#fff', 180],
+    [row('WIN', 'TICKETS'), 26, '#fff', 240],
+    [row('TRADE THEM', 'PRIZES'), 26, '#fff', 300],
+    [row('PARTY', '???'), 26, '#fff', 360],
     ['HAVE FUN!', 22, '#ff2bd6', 440],
   ]), 3.6, 2.4, z, 2.6);
 }
@@ -515,11 +573,7 @@ function buildPrizeCorner(scene, solid) {
   // Preisliste darüber
   onWall(scene, 'right', boardTex(1024, 420, '#ff2bd6', [
     ['PRIZES', 56, '#ff2bd6', 72],
-    [row('SUPER TEDDY', '5000', 22), 26, '#fff', 150],
-    [row('ROBOT', '1200', 22), 26, '#fff', 196],
-    [row('BOUNCY BALL', '300', 22), 26, '#fff', 242],
-    [row('ROCKET', '150', 22), 26, '#fff', 288],
-    [row('CANDY', '50', 22), 26, '#fff', 334],
+    ...PRIZES.map((p, i) => [row(p.name, String(p.price), 22), 26, '#fff', 150 + i * 46]),
     ['TRADE YOUR TICKETS!', 20, '#ffe600', 384],
   ]), 4.9, 2.0, z, 4.35);
 }
@@ -756,6 +810,17 @@ function buildSecretCorner(scene) {
   ring.rotation.x = -Math.PI / 2;
   ring.position.set(x, 0.012, z);
   scene.add(ring);
+
+  // kleiner Hinweis an der Rückwand, wie mit Kreide gekritzelt
+  const hint = canvasTex(512, 160, (g, w) => {
+    g.textAlign = 'center';
+    g.fillStyle = 'rgba(255,255,255,0.75)';
+    g.font = 'bold 52px system-ui, sans-serif';
+    g.fillText('↑ ↑ ↓ ↓ ← → ← →', w / 2, 70);
+    g.font = '28px system-ui, sans-serif';
+    g.fillText('…then press start', w / 2, 130);
+  });
+  plane(scene, hint, 2.2, 0.7, [x - 1.7, 1.1, -HALL.d / 2 + 0.05]);
 }
 
 // ======================================================================
@@ -811,4 +876,196 @@ function buildWallDecor(scene) {
     g.lineTo(w / 2 + 30, 260); g.lineTo(w / 2 - 30, 260); g.lineTo(w / 2 - 30, 170); g.lineTo(w / 2 - 80, 170);
     g.closePath(); g.fill();
   }), 1.3, 1.9, -3.5, 2.1);
+}
+
+// ======================================================================
+//  Tanzfläche: Felder leuchten unter den Füßen und im Takt der Musik
+// ======================================================================
+const DANCE_COLORS = [NEON.pink, NEON.cyan, NEON.yellow, NEON.green, NEON.purple, NEON.orange].map((c) => new THREE.Color(c));
+
+function buildDanceFloor(scene) {
+  const { n, tile } = DANCE;
+  const half = (n * tile) / 2;
+  const tiles = [];
+  const geo = new THREE.PlaneGeometry(tile - 0.05, tile - 0.05);
+  // dunkler Rahmen + Unterlage
+  const base = new THREE.Mesh(new THREE.PlaneGeometry(n * tile + 0.3, n * tile + 0.3), basic(0x05020a));
+  base.rotation.x = -Math.PI / 2;
+  base.position.set(DANCE.x, 0.008, DANCE.z);
+  scene.add(base);
+  for (let i = 0; i < n; i++) {
+    for (let j = 0; j < n; j++) {
+      const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0x000000 }));
+      m.rotation.x = -Math.PI / 2;
+      m.position.set(DANCE.x - half + tile / 2 + i * tile, 0.012, DANCE.z - half + tile / 2 + j * tile);
+      scene.add(m);
+      tiles.push({ m, i, j, heat: 0, color: DANCE_COLORS[(i * 2 + j * 3) % DANCE_COLORS.length] });
+    }
+  }
+  // Leuchtrand
+  const edge = new THREE.Mesh(new THREE.RingGeometry(half * 1.414 - 0.02, half * 1.414 + 0.03, 4), basic(NEON.pink));
+  edge.rotation.set(-Math.PI / 2, 0, Math.PI / 4);
+  edge.position.set(DANCE.x, 0.01, DANCE.z);
+  scene.add(edge);
+
+  const tmp = new THREE.Color();
+  function update(t, dt, { player, beat, party }) {
+    // auf welchem Feld steht man?
+    const pi = Math.floor((player.x - DANCE.x + half) / tile);
+    const pj = Math.floor((player.z - DANCE.z + half) / tile);
+    for (const tl of tiles) {
+      if (tl.i === pi && tl.j === pj) tl.heat = 1;
+      tl.heat = Math.max(0, tl.heat - dt * 0.8);
+      let glow = tl.heat;
+      if (beat > 0) glow = Math.max(glow, ((tl.i + tl.j + Math.floor(t * 2)) % 2 ? beat : 0) * 0.55 + 0.08);
+      if (party) {
+        tmp.setHSL(((tl.i + tl.j) * 0.08 + t * 0.6) % 1, 1, 0.5);
+        tl.m.material.color.copy(tmp).multiplyScalar(0.4 + 0.6 * Math.max(beat, 0.5));
+        continue;
+      }
+      tl.m.material.color.copy(tl.color).multiplyScalar(0.06 + glow * 0.94);
+    }
+  }
+  return { update };
+}
+
+// ======================================================================
+//  Jukebox
+// ======================================================================
+function buildJukebox(scene, solid) {
+  const g = group(scene, JUKEBOX.x, JUKEBOX.z, -Math.PI / 2);   // Front zeigt zur Tanzfläche
+  const body = std(0x2a1450, { roughness: 0.4 });
+  box(g, [1.0, 1.1, 0.6], body, [0, 0.55, 0]);
+  // runder Kopf
+  const dome = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 0.6, 32, 1, false, -Math.PI / 2, Math.PI), body);
+  dome.rotation.x = Math.PI / 2;
+  dome.position.set(0, 1.1, 0);
+  g.add(dome);
+  // Leuchtbögen
+  const arcMats = [NEON.pink, NEON.yellow, NEON.cyan].map((c) => new THREE.MeshBasicMaterial({ color: c }));
+  [0.48, 0.4, 0.32].forEach((r, i) => {
+    const arc = new THREE.Mesh(new THREE.TorusGeometry(r, 0.025, 8, 40, Math.PI), arcMats[i]);
+    arc.position.set(0, 1.1, 0.31);
+    g.add(arc);
+  });
+  for (const x of [-0.5, 0.5]) box(g, [0.04, 1.1, 0.62], arcMats[0], [x, 0.55, 0]);
+  // Display mit Songname
+  const c = document.createElement('canvas');
+  c.width = 512;
+  c.height = 128;
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  plane(g, tex, 0.8, 0.2, [0, 0.82, 0.305]);
+  let shown;
+  function draw(name) {
+    const x = c.getContext('2d');
+    x.fillStyle = '#05020a';
+    x.fillRect(0, 0, 512, 128);
+    x.textAlign = 'center';
+    neonText(x, name ? '♪ ' + name : 'PRESS FOR MUSIC', 256, 66, name ? 34 : 26, name ? '#ffe600' : '#00e5ff', 14);
+    tex.needsUpdate = true;
+  }
+  // Lautsprecher-Gitter
+  for (let i = 0; i < 5; i++) box(g, [0.7, 0.02, 0.01], basic(0x111111), [0, 0.25 + i * 0.08, 0.305]);
+  solid(g);
+  draw(null);
+
+  return {
+    update(t, { songName, beat, party }) {
+      if (songName !== shown) { shown = songName; draw(songName); }
+      const k = songName ? 0.55 + 0.45 * beat : 1;
+      arcMats.forEach((m, i) => {
+        if (party) m.color.setHSL((t * 0.5 + i * 0.33) % 1, 1, 0.55);
+        else m.color.set([NEON.pink, NEON.yellow, NEON.cyan][i]).multiplyScalar(k);
+      });
+    },
+  };
+}
+
+// ======================================================================
+//  Ruhmeshalle an der Rückwand (wird von main.js neu gezeichnet)
+// ======================================================================
+function buildHallOfFame(scene) {
+  const c = document.createElement('canvas');
+  c.width = 1024;
+  c.height = 512;
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  plane(scene, tex, 4.4, 2.2, [0, 1.9, -HALL.d / 2 + 0.05]);
+  return {
+    // rows = [{ title, value, color }]
+    draw(rows) {
+      const g = c.getContext('2d');
+      g.fillStyle = '#120a24';
+      g.fillRect(0, 0, 1024, 512);
+      g.strokeStyle = '#ffe600';
+      g.lineWidth = 8;
+      g.shadowColor = '#ffe600';
+      g.shadowBlur = 24;
+      g.strokeRect(14, 14, 996, 484);
+      g.shadowBlur = 0;
+      g.textAlign = 'center';
+      neonText(g, 'HALL OF FAME', 512, 70, 44, '#ffe600', 18);
+      g.font = `26px ${FONT}`;
+      g.textBaseline = 'middle';
+      const cols = 2;
+      const gap = Math.min(90, 330 / Math.ceil(rows.length / cols));
+      rows.forEach((r, i) => {
+        const x = i % cols ? 560 : 70;
+        const y = 165 + Math.floor(i / cols) * gap;
+        g.textAlign = 'left';
+        g.fillStyle = r.color;
+        g.fillText(r.title, x, y);
+        g.textAlign = 'right';
+        g.fillStyle = '#fff';
+        g.fillText(r.value, x + 400, y);
+      });
+      tex.needsUpdate = true;
+    },
+  };
+}
+
+// ======================================================================
+//  Autos, die auf der Straße vorbeifahren
+// ======================================================================
+function buildCar(scene, color) {
+  const g = new THREE.Group();
+  const paint = std(color, { roughness: 0.3, metalness: 0.4 });
+  box(g, [3.6, 0.6, 1.6], paint, [0, 0.55, 0]);
+  box(g, [2.0, 0.5, 1.4], std(0x1a1a2a, { roughness: 0.1 }), [-0.2, 1.1, 0]);
+  for (const x of [-1.2, 1.2]) for (const z of [-0.8, 0.8]) {
+    const w = cyl(g, 0.32, 0.32, 0.25, std(0x111111), [x, 0.32, z], 16);
+    w.rotation.x = Math.PI / 2;
+  }
+  box(g, [3.4, 0.04, 1.5], basic(color), [0, 0.12, 0]);          // Unterboden-Neon
+  box(g, [0.05, 0.15, 1.2], basic(0xffffee), [1.81, 0.6, 0]);    // Scheinwerfer
+  box(g, [0.05, 0.12, 1.2], basic(0xff2020), [-1.81, 0.6, 0]);   // Rücklicht
+  scene.add(g);
+  return g;
+}
+
+function buildCars(scene) {
+  const cars = [
+    { g: buildCar(scene, NEON.pink), lane: STREET_Z + 1.7, dir: 1 },
+    { g: buildCar(scene, NEON.cyan), lane: STREET_Z - 1.7, dir: -1 },
+  ];
+  for (const car of cars) {
+    car.g.position.set(-car.dir * 140, 0, car.lane);
+    car.g.rotation.y = car.dir > 0 ? 0 : Math.PI;
+    car.wait = 2 + Math.random() * 6;
+    car.speed = 12;
+  }
+  return {
+    update(dt) {
+      for (const car of cars) {
+        if (car.wait > 0) { car.wait -= dt; continue; }
+        car.g.position.x += car.dir * car.speed * dt;
+        if (Math.abs(car.g.position.x) > 140) {
+          car.g.position.x = -car.dir * 140;
+          car.wait = 4 + Math.random() * 10;
+          car.speed = 9 + Math.random() * 8;
+        }
+      }
+    },
+  };
 }
