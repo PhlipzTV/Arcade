@@ -268,3 +268,4 @@ body.touch #crosshair { display: none; }
   to { transform: translate(var(--drift), 105vh) rotate(720deg); }
 }
 body.touch #hud { top: 70px; }
+body.touch #toast { top: 120px; font-size: 13px; }

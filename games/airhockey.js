@@ -20,6 +20,7 @@ export function start(canvas, { color, best, sound, tickets }) {
   let score = [0, 0];          // [ich, Computer]
   let state = 'ready';
   let flash = 0;
+  let stuck = 0;               // wie lange der Puck schon fast stillsteht
   let raf;
   let last;
 
@@ -127,9 +128,35 @@ export function start(canvas, { color, best, sound, tickets }) {
     const cx = cpu.x;
     const cy = cpu.y;
     const level = 230 + (score[0] - score[1]) * 25;
-    if (puck.y < H / 2 + 20 && puck.vy < 120) moveToward(cpu, puck.x, puck.y - 6, level, dt);
-    else moveToward(cpu, W / 2 + (puck.x - W / 2) * 0.5, 70, level * 0.8, dt);
+    if (puck.y < H / 2 + 20 && puck.vy < 120) {
+      // von HINTEN an den Puck heran (Richtung meines Tors schießen), nicht draufdrücken
+      const gx = W / 2 - puck.x;
+      const gy = H - puck.y;
+      const gl = Math.hypot(gx, gy) || 1;
+      const ux = gx / gl;
+      const uy = gy / gl;
+      const bx = puck.x - ux * (PR + KR + 6);
+      const by = puck.y - uy * (PR + KR + 6);
+      cpu.chase = (cpu.chase || 0) + dt;
+      if (Math.hypot(cpu.x - bx, cpu.y - by) < 12 || cpu.chase > 0.9) {
+        moveToward(cpu, puck.x + ux * 40, puck.y + uy * 40, level * 1.6, dt);   // zuschlagen
+        if (cpu.chase > 1.3) cpu.chase = 0;
+      } else {
+        moveToward(cpu, bx, by, level, dt);
+      }
+    } else {
+      cpu.chase = 0;
+      moveToward(cpu, W / 2 + (puck.x - W / 2) * 0.5, 70, level * 0.8, dt);
+    }
     clampPaddle(cpu, true);
+
+    // klemmt der Puck lange fest (z. B. in einer Ecke), bekommt er einen kleinen Schubs zur Mitte
+    if (Math.hypot(puck.vx, puck.vy) < 20) stuck += dt; else stuck = 0;
+    if (stuck > 2.5) {
+      stuck = 0;
+      puck.vx += (W / 2 - puck.x) * 1.2;
+      puck.vy += (H / 2 - puck.y) * 1.2;
+    }
 
     // Puck
     puck.x += puck.vx * dt;
@@ -142,11 +169,12 @@ export function start(canvas, { color, best, sound, tickets }) {
     if (puck.x > W - M - KR) { puck.x = W - M - KR; puck.vx = -Math.abs(puck.vx); sound(220, 0.03); }
     const inGoal = Math.abs(puck.x - W / 2) < GOAL / 2;
     if (puck.y < M + KR) {
-      if (inGoal) { if (puck.y < 0) goal(true); }
+      // im Tor: Puck wird hineingezogen, damit er nicht in der Öffnung liegen bleibt
+      if (inGoal) { if (puck.vy > -90) puck.vy = -90; if (puck.y < 0) goal(true); }
       else { puck.y = M + KR; puck.vy = Math.abs(puck.vy); sound(220, 0.03); }
     }
     if (puck.y > H - M - KR) {
-      if (inGoal) { if (puck.y > H) goal(false); }
+      if (inGoal) { if (puck.vy < 90) puck.vy = 90; if (puck.y > H) goal(false); }
       else { puck.y = H - M - KR; puck.vy = -Math.abs(puck.vy); sound(220, 0.03); }
     }
     hit(me, mx, my, dt);

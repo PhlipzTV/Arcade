@@ -61,6 +61,9 @@ export function start(canvas, { color, best, sound, tickets }) {
     // fallende Preise
     for (const p of prizes) {
       if (p === claw.held) continue;
+      // obere Reihe liegt nur auf, solange darunter noch ein Nachbar ist
+      const supported = p.stack && prizes.some((q) => q !== p && !q.stack && q !== claw.held && Math.abs(q.x - p.x) < 30);
+      if (p.stack && !supported) p.stack = false;
       const ground = FLOOR - p.r - (p.stack ? 14 : 0);
       if (p.y < ground) {
         p.vy += 900 * dt;

@@ -34,19 +34,21 @@ Dann im Browser `http://localhost:3000` bzw. `http://localhost:8000` öffnen.
 |---|---|
 | `index.html` | Grundgerüst, Startbildschirm, Spiel-Fenster |
 | `style.css` | Neon-Look, Startbildschirm, Overlay |
-| `main.js` | Start, Automaten bauen, Laufen, Kollision, E-Interaktion, Spiele öffnen |
-| `world.js` | Die Welt: helle Fläche + Straße draußen, Gebäude, Einrichtung, Licht, Stellplätze der Automaten (`MACHINE_SPOTS`) |
-| `machines.js` | Liste aller Automaten (Titel, Farbe, welches Spiel) |
+| `main.js` | Start, Automaten bauen, Laufen, Kollision, E-Interaktion (alle Dinge in `ACTIONS`), Tickets & Preise, Party-Modus, Ruhmeshalle füllen |
+| `world.js` | Die Welt: helle Fläche + Straße + Autos draußen, Gebäude, Einrichtung, Tanzfläche, Jukebox, Ruhmeshalle, Licht, Stellplätze (`MACHINE_SPOTS`), interaktive Stellen (`spots`), Preisliste (`PRIZES`) |
+| `music.js` | Chiptune-Jukebox: Songs werden live per Web Audio erzeugt |
+| `machines.js` | Liste aller Automaten (Titel, Farbe, welches Spiel) + `PROP_GAMES` (Greifautomat, Air-Hockey) |
 | `games/*.js` | Die Minispiele, eins pro Datei |
 
 ## Neues Minispiel hinzufügen
 1. Neue Datei `games/<name>.js` mit genau dieser Form:
    ```js
-   export function start(canvas, { color, best, sound }) {
+   export function start(canvas, { color, best, sound, tickets }) {
      // canvas: 480x480 Zeichenfläche
      // color: Neonfarbe des Automaten
      // best.get() / best.set(wert): Highscore lesen/speichern
      // sound(freq, dauer, typ, lautstärke): kurzer Piepton
+     // tickets(n): schenkt dem Spieler n Tickets (für die Preis-Theke)
      // ... Spiel starten, Tasten-Listener auf window ...
      return () => { /* alles aufräumen: Timer stoppen, Listener entfernen */ };
    }
@@ -54,6 +56,11 @@ Dann im Browser `http://localhost:3000` bzw. `http://localhost:8000` öffnen.
 2. In `machines.js` beim passenden Eintrag `load: () => import('./games/<name>.js')` setzen.
 3. Texte auf dem Spielbildschirm in Englisch/Großbuchstaben halten (die Pixelschrift hat keine Umlaute).
 4. **Esc** ist reserviert (schließt das Spiel). Leertaste/Enter = Start/Neustart.
+5. Auf dem Handy wird Tippen zur Leertaste und Wischen zu Pfeiltasten – ein Spiel, das nur diese Tasten braucht, läuft also automatisch auch auf dem Handy.
+
+## Geheimnisse (nicht verraten, wenn Phillip es selbst rausfinden will)
+- Code `↑↑↓↓←→←→` + Start am **???**-Automaten (oder `↑↑↓↓←→←→ B A` direkt in der Halle) = **PARTY MODE** (45 s Regenbogen-Licht, Musik, Konfetti). Beim ersten Mal +100 Tickets.
+- Hinweis hängt als Kritzelei an der Rückwand neben dem ???-Automaten.
 
 ## Ideen-Liste (noch offen)
 - [ ] PONG gegen Computer
@@ -61,10 +68,14 @@ Dann im Browser `http://localhost:3000` bzw. `http://localhost:8000` öffnen.
 - [ ] SPACE (kleiner Space-Shooter)
 - [ ] MEMORY
 - [ ] WHACK (Maulwurf hauen)
-- [ ] ??? Geheimautomat – Überraschung
-- [ ] Hintergrundmusik (Chiptune) mit An/Aus-Knopf
+- [x] ??? Geheimautomat – Code-Eingabe schaltet den Party-Modus frei
+- [x] Hintergrundmusik: Jukebox mit 3 Chiptune-Songs (E = nächster Song / aus)
+- [x] CLAW (Greifautomat) und AIR HOCKEY spielbar
+- [x] Tickets & Preise: Spiele schenken Tickets, Preis-Theke tauscht sie ein
 - [ ] Karte (Taste M) wie beim flomado-Museum
-- [ ] Gesamt-Highscore-Tafel an der Wand
+- [x] Gesamt-Highscore-Tafel an der Wand (HALL OF FAME)
+- [x] Tanzfläche, Türglocke, Klingel, Snacks, flackerndes OPEN-Schild, Autos
+- [ ] Ideen für später: gewonnene Preise im eigenen Regal ausstellen, Fotoautomat, Karte, Hupe bei Autos
 - [x] Deko: Empfang mit Preistafel, Ticket-Automat, Preis-Theke, Greifautomat, Air-Hockey, Chill-Ecke, Snack-/Getränkeautomat
 - [ ] Stores draußen (Platz ist da: helle Fläche rund ums Gebäude, Straße davor)
 - [x] Handy-Steuerung: links ziehen = Joystick, rechts wischen = umsehen, Schild antippen = spielen; in Spielen Tippen = Leertaste, Wischen = Pfeiltaste

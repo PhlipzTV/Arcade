@@ -282,7 +282,7 @@ function showFallback() {
   $('webgl-error').classList.remove('hidden');
   const list = $('fallback-list');
   list.classList.remove('hidden');
-  for (const m of MACHINES) {
+  for (const m of [...MACHINES, ...Object.values(PROP_GAMES)]) {
     const b = document.createElement('button');
     b.textContent = m.title;
     b.style.boxShadow = `0 0 0 3px ${m.color}`;
@@ -396,6 +396,7 @@ async function init3D() {
       save('arcade-tickets', tickets);
       save('arcade-prizes', myPrizes);
       updateHud();
+      drawFame();
       fanfare();
       confetti();
       toast(`🏆 ${prize.name} gewonnen! (−${prize.price} 🎟)`, '#39ff14', 3200);
