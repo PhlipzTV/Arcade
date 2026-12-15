@@ -8,11 +8,11 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="apple-mobile-web-app-title" content="ARCADE">
+  <meta name="apple-mobile-web-app-title" content="NEON ALLEY">
   <link rel="manifest" href="manifest.json">
   <link rel="icon" href="icon.png">
   <link rel="apple-touch-icon" href="icon.png">
-  <title>the ARCADE.</title>
+  <title>NEON ALLEY</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
@@ -29,11 +29,11 @@
 <body>
   <!-- Startbildschirm / Pause -->
   <div id="start" class="screen">
-    <div class="title-small">the</div>
-    <h1>ARCADE<span>.</span></h1>
+    <div class="title-small">welcome to</div>
+    <h1>NEON <span>ALLEY</span></h1>
     <p class="sub">insert coin</p>
     <button id="enter">▶ Eintreten</button>
-    <p class="controls" id="controls-hint">WASD laufen · Maus umsehen · Shift rennen · E spielen · P Status · Esc Pause</p>
+    <p class="controls" id="controls-hint">WASD laufen · Maus umsehen · Shift rennen · E spielen · P Status · I Kleiderschrank · Esc Pause</p>
     <p id="webgl-error" class="hidden">Dein Browser kann kein 3D starten. Hier sind die Automaten als Liste:</p>
     <div id="fallback-list" class="hidden"></div>
   </div>
@@ -48,6 +48,7 @@
   <div id="touch-ui" class="hidden">
     <button id="pause-btn" aria-label="Pause">❚❚</button>
     <button id="pass-btn" class="hidden" aria-label="Mein Status">🪪</button>
+    <button id="wardrobe-btn" class="hidden" aria-label="Kleiderschrank">👕</button>
     <div class="touch-help">◀ ziehen = laufen &nbsp;·&nbsp; wischen = umsehen ▶</div>
   </div>
   <div id="stick-base" class="hidden"><div id="stick-knob"></div></div>

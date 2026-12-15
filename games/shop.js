@@ -2,7 +2,8 @@
 // Mit Maus/Finger direkt auf einen Artikel tippen.
 // Bekommt von main.js: shop (Name, Farbe, Artikel), coins(), owns(item) -> false | 'OWNED' | 'WEARING',
 // buy(item) -> { ok, msg, close } und (im Klamottenladen) avatar(g, x, y, größe) = deine Figur malen.
-// Mehr als 5 Artikel: die Liste scrollt mit.
+// Mehr als 5 Artikel: die Liste scrollt mit. shop.hint = anderer Hilfetext unten, item.tag = Text statt Preis.
+// Wird auch als Kleiderschrank benutzt (main.js: openWardrobe).
 
 export function start(canvas, { color, sound, shop, coins, owns, buy, close, avatar }) {
   const g = canvas.getContext('2d');
@@ -83,7 +84,7 @@ export function start(canvas, { color, sound, shop, coins, owns, buy, close, ava
       const owned = owns(it);
       const wear = it.effect === 'wear';
       text((isSel ? '▶ ' : '  ') + it.name, 13, 18, y, owned && !wear ? '#777' : '#fff');
-      const price = owned || (it.price === 0 ? 'FREE' : `${it.price}🪙`);
+      const price = it.tag || owned || (it.price === 0 ? 'FREE' : `${it.price}🪙`);
       const pc = owned === 'WEARING' ? '#39ff14' : owned ? (wear ? '#9ad' : '#777') : it.price === 0 ? '#39ff14' : '#ffd23f';
       text(price, owned ? 11 : 13, W - 20, y, pc, 'right');
       if (isSel) text(owned && wear ? (owned === 'WEARING' ? 'SPACE = TAKE OFF' : 'SPACE = PUT ON') : it.desc, 9, 42, y + 18, '#9ad');
@@ -96,7 +97,7 @@ export function start(canvas, { color, sound, shop, coins, owns, buy, close, ava
       text(msg, 12, W / 2, H - 62, msgColor, 'center');
       g.globalAlpha = 1;
     }
-    text('UP/DOWN + SPACE = BUY', 10, W / 2, H - 24, '#ffe600', 'center');
+    text(shop.hint || 'UP/DOWN + SPACE = BUY', 10, W / 2, H - 24, '#ffe600', 'center');
   }
 
   function loop(t) {

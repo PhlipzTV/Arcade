@@ -1,7 +1,7 @@
 {
-  "name": "the ARCADE.",
-  "short_name": "ARCADE",
-  "description": "Eine begehbare Neon-Spielhalle im Browser",
+  "name": "NEON ALLEY",
+  "short_name": "NEON ALLEY",
+  "description": "Eine begehbare Neon-Spielhalle mit Stadt im Browser",
   "start_url": "./",
   "scope": "./",
   "display": "fullscreen",

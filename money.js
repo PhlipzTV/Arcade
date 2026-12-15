@@ -68,7 +68,7 @@ export function createCoins(scene, points) {
         if (Math.hypot(player.x - c.g.position.x, player.z - c.g.position.z) < reach) {
           got += c.value;
           c.g.visible = false;
-          c.respawn = 60 + Math.random() * 60;       // wächst nach 1–2 Minuten nach
+          c.respawn = 180 + Math.random() * 120;     // wächst erst nach 3–5 Minuten nach
         }
       }
       return got;

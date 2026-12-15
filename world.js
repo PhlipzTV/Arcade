@@ -106,6 +106,7 @@ export function buildWorld(scene, renderer) {
   const hoops = buildHoops(scene, solid);
   const booth = buildPhotoBooth(scene, solid);
   const ceiling = buildCeilingDecor(scene);
+  const vibe = buildArcadeVibe(scene);
   // Pflanzen und Mülleimer
   for (const [x, z, s] of [[-2.6, FRONT - 0.6, 1], [2.6, FRONT - 0.6, 1], [-HALL.w / 2 + 0.6, FRONT - 0.6, 1.2], [HALL.w / 2 - 0.6, FRONT - 0.6, 1.2], [-HALL.w / 2 + 0.6, -HALL.d / 2 + 4.6, 1.1]]) {
     pottedPlant(scene, solid, x, z, s);
@@ -117,7 +118,7 @@ export function buildWorld(scene, renderer) {
   // Münzen: draußen (town.js) + ein paar in der Halle
   const coins = createCoins(scene, [
     ...town.coinSpots,
-    { x: -HALL.w / 2 + 1.7, z: HOOP_Z + 2.0 }, { x: -6.5, z: 0.4 }, { x: HALL.w / 2 - 0.8, z: -HALL.d / 2 + 0.8 }, { x: 3.6, z: -HALL.d / 2 + 1.0 },
+    { x: -6.5, z: 0.4 }, { x: HALL.w / 2 - 0.8, z: -HALL.d / 2 + 0.8 },
   ]);
   const beacon = createBeacon(scene);
 
@@ -175,6 +176,7 @@ export function buildWorld(scene, renderer) {
     beacon.update(t);
     disco.update(t, dt, state);
     ceiling.update(t);
+    vibe.update(t, state.party);
     // Flipper-Lichter
     for (const p of pinballs) {
       if (p.play > 0) {
@@ -217,7 +219,7 @@ export function buildWorld(scene, renderer) {
     return coins.update(t, dt, state.player, state.coinReach);
   }
 
-  return { colliders, pulse, spots, update, fame, insideHall, fx, targets: town.targets, mannequin: town.mannequin };
+  return { colliders, pulse, spots, update, fame, insideHall, fx, targets: town.targets, mannequins: town.mannequins };
 }
 
 const xz = (p) => ({ x: p.x, z: p.z });
@@ -323,7 +325,11 @@ function buildHall(scene, aniso, pulse, solid) {
   // Teppich
   const floor = new THREE.Mesh(
     new THREE.PlaneGeometry(w, d),
-    new THREE.MeshStandardMaterial({ map: carpetTexture(aniso), roughness: 0.95 }),
+    (() => {
+      // Schwarzlicht-Teppich: die bunten Muster leuchten von selbst
+      const tex = carpetTexture(aniso);
+      return new THREE.MeshStandardMaterial({ map: tex, emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: 0.45, roughness: 0.95 });
+    })(),
   );
   floor.rotation.x = -Math.PI / 2;
   scene.add(floor);
@@ -382,7 +388,7 @@ function buildHall(scene, aniso, pulse, solid) {
   scene.userData.openSign = plane(scene, neonSignTex('OPEN', '#ff3b3b', 512, 256, 90), 1.6, 0.8, [3.4, 2.2, fz + 0.01]).material;
 
   // Schild innen an der Rückwand
-  const inSign = plane(scene, neonSignTex('ARCADE', '#ff2bd6'), 10, 2.5, [0, h - 1.6, -d / 2 + 0.05]);
+  const inSign = plane(scene, neonSignTex('NEON ALLEY', '#ff2bd6', 1024, 256, 92), 10, 2.5, [0, h - 1.6, -d / 2 + 0.05]);
   pulse.push(inSign.material);
 
   // Neon-Rahmen an der Decke über der Doppelreihe
@@ -416,7 +422,12 @@ function carpetTexture(aniso) {
     g.fillRect(0, 0, 512, 512);
     const cols = ['#ff2bd6', '#00e5ff', '#ffe600', '#39ff14', '#7c4dff'];
     g.lineWidth = 3;
-    for (let i = 0; i < 140; i++) {
+    // kleine Sternchen
+    for (let i = 0; i < 160; i++) {
+      g.fillStyle = cols[i % cols.length];
+      g.fillRect(Math.random() * 512, Math.random() * 512, 3, 3);
+    }
+    for (let i = 0; i < 200; i++) {
       const x = Math.random() * 512;
       const y = Math.random() * 512;
       const s = 8 + Math.random() * 18;
@@ -443,10 +454,12 @@ function carpetTexture(aniso) {
 function facadeSignTex() {
   return canvasTex(1024, 256, (g) => {
     g.textAlign = 'left';
-    const x = (1024 - 7 * 120) / 2;            // "ARCADE." mittig (7 Zeichen à 120 px)
-    neonText(g, 'the', x + 6, 48, 40, '#00e5ff', 24);
-    neonText(g, 'ARCADE', x, 165, 120, '#ff2bd6', 40);
-    neonText(g, '.', x + 6 * 120, 165, 120, '#00e5ff', 40);
+    // "NEON ALLEY" – NEON pink, ALLEY türkis, darüber klein "welcome to"
+    const size = 96;
+    const x = (1024 - 10 * size) / 2;
+    neonText(g, 'welcome to', x + 8, 52, 34, '#ffe600', 22);
+    neonText(g, 'NEON', x, 170, size, '#ff2bd6', 40);
+    neonText(g, 'ALLEY', x + 5 * size, 170, size, '#00e5ff', 40);
   });
 }
 
@@ -1374,6 +1387,125 @@ function buildCeilingDecor(scene) {
         s.rotation.y = t * (0.3 + i * 0.07) * (i % 2 ? -1 : 1);
         s.position.y = y + Math.sin(t * 0.8 + i) * 0.06;
       });
+    },
+  };
+}
+
+// ======================================================================
+//  Spielhallen-Gefühl: Lauflichter, Neonröhren an der Decke, Pixel-Bilder,
+//  blinkendes INSERT COIN. Alles leuchtet von selbst (keine echten Lampen = schnell).
+// ======================================================================
+// Pixel-Bild aus Zeichen: '#' = Farbe, '.' = leer
+function pixelTex(rows, color, cell = 16) {
+  const w = rows[0].length, h = rows.length;
+  return canvasTex(w * cell + 32, h * cell + 32, (g) => {
+    g.shadowColor = color;
+    g.shadowBlur = 14;
+    g.fillStyle = color;
+    rows.forEach((r, y) => [...r].forEach((c, x) => {
+      if (c === '#') g.fillRect(16 + x * cell + 1, 16 + y * cell + 1, cell - 2, cell - 2);
+    }));
+  });
+}
+const SPRITES = {
+  alienA: ['...####...', '.########.', '##.####.##', '##########', '.#.#..#.#.', '#........#'],
+  alienB: ['...####...', '.########.', '##.####.##', '##########', '..#.##.#..', '.#......#.'],
+  heart: ['.##.##.', '#######', '#######', '.#####.', '..###..', '...#...'],
+  star: ['...#...', '...#...', '#######', '.#####.', '..###..', '.##.##.', '##...##'],
+  stick: ['..###...', '..###...', '...#....', '...#....', '.######.', '########'],
+  coin: ['..####..', '.#....#.', '#..##..#', '#..##..#', '#..##..#', '.#....#.', '..####..'],
+};
+
+function buildArcadeVibe(scene) {
+  const { w, d, h } = HALL;
+  const blinkers = [];      // [Material, Phase] für Lauflichter
+
+  // --- Lauflichter (Glühbirnen, die im Kreis "laufen") ---
+  const bulbMats = [0, 1, 2].map(() => new THREE.MeshBasicMaterial({ color: 0xffe9a8 }));
+  const bulbGeo = new THREE.SphereGeometry(0.06, 8, 6);
+  function bulbFrame(cx, cy, z, fw, fh, rotY = 0) {
+    const g = new THREE.Group();
+    g.position.set(cx, cy, z);
+    g.rotation.y = rotY;
+    scene.add(g);
+    const step = 0.32;
+    const pts = [];
+    for (let x = -fw / 2; x <= fw / 2 + 0.01; x += step) { pts.push([x, fh / 2]); }
+    for (let y = fh / 2 - step; y >= -fh / 2 - 0.01; y -= step) pts.push([fw / 2, y]);
+    for (let x = fw / 2 - step; x >= -fw / 2 - 0.01; x -= step) pts.push([x, -fh / 2]);
+    for (let y = -fh / 2 + step; y < fh / 2 - 0.01; y += step) pts.push([-fw / 2, y]);
+    pts.forEach(([x, y], i) => {
+      if (cy + y < 0.1) return;                    // keine Birnen im Boden
+      const b = new THREE.Mesh(bulbGeo, bulbMats[i % 3]);
+      b.position.set(x, y, 0.08);
+      g.add(b);
+    });
+  }
+  bulbFrame(0, h - 1.6, -d / 2, 10.4, 2.7);                      // um das Schild an der Rückwand
+  bulbFrame(0, HALL.doorH / 2 + 0.05, d / 2, HALL.doorW + 0.5, HALL.doorH + 0.3, Math.PI);   // um die Tür (innen)
+
+  // --- Neonröhren quer unter der Decke ---
+  const tubeCols = [NEON.pink, NEON.cyan, NEON.yellow, NEON.green, NEON.purple];
+  const tubes = [];
+  [9.5, 6.8, -4.6, -8.2, -11.2].forEach((z, i) => {
+    const m = new THREE.MeshBasicMaterial({ color: tubeCols[i] });
+    const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, w - 1.2, 8), m);
+    tube.rotation.z = Math.PI / 2;
+    tube.position.set(0, h - 0.12, z);
+    scene.add(tube);
+    const glow = glowSprite(tubeCols[i], 2.2, 0.25);
+    glow.scale.set(w - 1, 0.7, 1);
+    glow.position.set(0, h - 0.2, z);
+    scene.add(glow);
+    tubes.push({ m, base: new THREE.Color(tubeCols[i]), i });
+  });
+
+  // --- Pixel-Bilder an den Wänden (das Alien winkt) ---
+  const alien = [pixelTex(SPRITES.alienA, '#39ff14'), pixelTex(SPRITES.alienB, '#39ff14')];
+  const aliens = [];
+  const put = (tex, side, z, y, size) => {
+    const ratio = tex.image.width / tex.image.height;
+    return onWall(scene, side, tex, size * ratio, size, z, y);
+  };
+  aliens.push(put(alien[0], 'left', 9.5, 4.7, 1.0));
+  put(pixelTex(SPRITES.heart, '#ff2bd6'), 'left', 5.5, 4.7, 1.0);
+  put(pixelTex(SPRITES.coin, '#ffd23f'), 'left', 0.8, 4.7, 1.0);
+  put(pixelTex(SPRITES.star, '#ffe600'), 'right', 9.0, 4.7, 1.0);
+  aliens.push(put(alien[0], 'right', -10.5, 4.7, 1.0));
+  put(pixelTex(SPRITES.stick, '#00e5ff'), 'left', -10.5, 4.7, 1.0);
+  // an der Rückwand links und rechts vom Schild
+  const back = (tex, x) => {
+    const ratio = tex.image.width / tex.image.height;
+    return plane(scene, tex, 1.1 * ratio, 1.1, [x, h - 1.6, -d / 2 + 0.06]);
+  };
+  aliens.push(back(alien[0], -7.6));
+  back(pixelTex(SPRITES.heart, '#ff2bd6'), 7.6);
+
+  // --- INSERT COIN über der Tür (innen) und PRESS START über der Insel ---
+  const insert = plane(scene, neonSignTex('INSERT COIN', '#ffe600', 1024, 256, 84), 4.2, 1.05, [0, 4.55, d / 2 - 0.06], Math.PI);
+  const press = plane(scene, neonSignTex('PRESS START', '#ff2bd6', 1024, 256, 84), 3.2, 0.8, [0, h - 0.75, -1.5]);
+  box(scene, [0.015, 0.5, 0.015], basic(0x555555), [-1.2, h - 0.25, -1.5]);
+  box(scene, [0.015, 0.5, 0.015], basic(0x555555), [1.2, h - 0.25, -1.5]);
+  const press2 = plane(scene, neonSignTex('HI-SCORE', '#00e5ff', 1024, 256, 100), 3.2, 0.8, [0, h - 0.75, -1.52], Math.PI);
+
+  return {
+    update(t, party) {
+      // Lauflicht: immer eine von drei Birnen-Gruppen ist dunkel – sieht aus wie Laufen
+      const speed = party ? 14 : 5;
+      const step = Math.floor(t * speed) % 3;
+      bulbMats.forEach((m, i) => m.color.setHex(i === step ? 0x40301a : 0xffe9a8));
+      // Röhren: sanftes Pulsieren, bei Party Regenbogen
+      for (const tb of tubes) {
+        if (party) tb.m.color.setHSL((t * 0.5 + tb.i * 0.2) % 1, 1, 0.55);
+        else tb.m.color.copy(tb.base).multiplyScalar(0.75 + 0.25 * Math.sin(t * 2 + tb.i));
+      }
+      // Alien winkt
+      const frame = alien[Math.floor(t * 2) % 2];
+      for (const a of aliens) if (a.material.map !== frame) { a.material.map = frame; a.material.needsUpdate = true; }
+      // INSERT COIN blinkt
+      insert.material.opacity = Math.floor(t * 1.5) % 2 ? 1 : 0.25;
+      press.material.opacity = Math.floor(t * 1.2 + 0.5) % 2 ? 1 : 0.35;
+      press2.material.opacity = 1;
     },
   };
 }

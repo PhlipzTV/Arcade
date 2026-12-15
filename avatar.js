@@ -25,8 +25,7 @@ export function buildAvatar() {
     g.add(m);
     return m;
   };
-  // fester Körper
-  for (const x of [-0.11, 0.11]) add(new THREE.CylinderGeometry(0.09, 0.09, 0.8, 10), JEANS, x, 0.5, 0);
+  // fester Körper (Beine kommen mit der Hose in dressAvatar)
   add(new THREE.SphereGeometry(0.2, 16, 12), SKIN, 0, 1.62, 0);
   for (const x of [-0.07, 0.07]) add(new THREE.BoxGeometry(0.04, 0.05, 0.02), '#111', x, 1.66, 0.19);
   add(new THREE.BoxGeometry(0.1, 0.025, 0.02), '#b04040', 0, 1.55, 0.19);
@@ -54,6 +53,9 @@ export function dressAvatar(avatar, outfit) {
   const gl = piece(outfit, 'glasses');
   const shoes = piece(outfit, 'shoes');
 
+  // Hose (Anzug = passende Anzughose)
+  for (const x of [-0.11, 0.11]) add(new THREE.CylinderGeometry(0.09, 0.09, 0.8, 10), top?.pants || JEANS, x, 0.5, 0);
+
   // Oberteil + Arme
   const tc = top ? top.color : BASE_TOP;
   add(new THREE.CylinderGeometry(0.24, 0.27, 0.62, 14), tc, 0, 1.18, 0);
@@ -68,6 +70,14 @@ export function dressAvatar(avatar, outfit) {
     hood.rotation.x = Math.PI / 2;
     for (const x of [-0.05, 0.05]) add(new THREE.CylinderGeometry(0.012, 0.012, 0.22, 4), '#ffffff', x, 1.32, 0.25);
   }
+  if (top?.look === 'suit') {
+    // Hemd-Dreieck + Krawatte oder Fliege
+    add(new THREE.BoxGeometry(0.12, 0.3, 0.02), top.shirt || '#ffffff', 0, 1.33, 0.255);
+    if (top.bow) {
+      for (const x of [-0.045, 0.045]) add(new THREE.BoxGeometry(0.07, 0.06, 0.03), top.tie, x, 1.45, 0.27);
+    } else add(new THREE.BoxGeometry(0.05, 0.28, 0.03), top.tie, 0, 1.33, 0.27);
+    for (const y of [1.08, 0.98]) add(new THREE.SphereGeometry(0.018, 6, 4), '#222', 0.06, y, 0.27);
+  }
   if (top?.look === 'jacket') {
     add(new THREE.BoxGeometry(0.03, 0.58, 0.02), '#7a5a00', 0, 1.18, 0.27);
     for (const x of [-0.14, 0.14]) add(new THREE.BoxGeometry(0.1, 0.16, 0.02), '#fff1a8', x, 1.42, 0.24);
@@ -81,6 +91,10 @@ export function dressAvatar(avatar, outfit) {
     add(new THREE.SphereGeometry(0.215, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), hat.color, 0, 1.66, 0);
     add(new THREE.CylinderGeometry(0.22, 0.22, 0.07, 14), '#ffffff', 0, 1.69, 0);
     add(new THREE.SphereGeometry(0.06, 8, 6), '#ffffff', 0, 1.9, 0);
+  } else if (hat?.look === 'tophat') {
+    add(new THREE.CylinderGeometry(0.3, 0.3, 0.03, 16), hat.color, 0, 1.78, 0);
+    add(new THREE.CylinderGeometry(0.17, 0.18, 0.34, 16), hat.color, 0, 1.96, 0);
+    add(new THREE.CylinderGeometry(0.182, 0.182, 0.06, 16), '#d8282a', 0, 1.83, 0);
   } else if (hat?.look === 'crown') {
     add(new THREE.CylinderGeometry(0.17, 0.17, 0.1, 14, 1, true), hat.color, 0, 1.84, 0);
     for (let i = 0; i < 5; i++) {
@@ -91,7 +105,10 @@ export function dressAvatar(avatar, outfit) {
   }
 
   // Brille
-  if (gl) {
+  if (gl?.look === 'monocle') {
+    add(new THREE.TorusGeometry(0.05, 0.012, 6, 14), gl.color, 0.075, 1.66, 0.2);
+    add(new THREE.CylinderGeometry(0.004, 0.004, 0.2, 4), gl.color, 0.12, 1.55, 0.19);
+  } else if (gl) {
     const [l, r] = gl.look === '3d' ? ['#ff3b3b', '#00b8ff'] : ['#111111', '#111111'];
     add(new THREE.BoxGeometry(0.11, 0.07, 0.02), l, -0.075, 1.66, 0.2);
     add(new THREE.BoxGeometry(0.11, 0.07, 0.02), r, 0.075, 1.66, 0.2);
@@ -102,6 +119,7 @@ export function dressAvatar(avatar, outfit) {
   for (const x of [-0.11, 0.11]) {
     const c = shoes ? shoes.color : '#3a2a20';
     add(new THREE.BoxGeometry(0.15, 0.09, 0.26), c, x, 0.1, 0.04);
+    if (shoes?.look === 'loafers') add(new THREE.BoxGeometry(0.1, 0.02, 0.05), '#ffd23f', x, 0.15, 0.13);
     if (shoes?.look === 'sneakers') add(new THREE.BoxGeometry(0.155, 0.025, 0.265), '#ff2bd6', x, 0.065, 0.04);
     if (shoes?.look === 'skates') {
       for (const z of [-0.06, 0.13]) {
@@ -127,12 +145,14 @@ export function drawAvatar(g, x, y, s, outfit) {
   const circle = (c, cx, cy, r) => { g.fillStyle = c; g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.fill(); };
 
   // Beine + Schuhe
-  rect(JEANS, -22, -80, 18, 66);
-  rect(JEANS, 4, -80, 18, 66);
+  const legs = piece(outfit, 'top')?.pants || JEANS;
+  rect(legs, -22, -80, 18, 66);
+  rect(legs, 4, -80, 18, 66);
   const sc = shoes ? shoes.color : '#3a2a20';
   rect(sc, -26, -16, 24, 12);
   rect(sc, 2, -16, 24, 12);
   if (shoes?.look === 'sneakers') { rect('#ff2bd6', -26, -8, 24, 3); rect('#ff2bd6', 2, -8, 24, 3); }
+  if (shoes?.look === 'loafers') { rect('#ffd23f', -16, -14, 6, 3); rect('#ffd23f', 12, -14, 6, 3); }
   if (shoes?.look === 'skates') for (const wx of [-22, -8, 6, 20]) circle('#ffe600', wx, -1, 4);
 
   // Oberkörper + Arme
@@ -147,6 +167,13 @@ export function drawAvatar(g, x, y, s, outfit) {
   g.beginPath(); g.moveTo(-28, -142); g.lineTo(28, -142); g.lineTo(30, -78); g.lineTo(-30, -78); g.fill();
   if (top?.look === 'tee') { rect('#ffffff', -10, -128, 20, 20); rect(tc, -6, -124, 12, 12); }
   if (top?.look === 'hoodie') { rect('rgba(0,0,0,0.25)', -18, -146, 36, 10); rect('#ffffff', -6, -136, 2, 20); rect('#ffffff', 4, -136, 2, 20); rect('rgba(0,0,0,0.2)', -16, -104, 32, 14); }
+  if (top?.look === 'suit') {
+    g.fillStyle = top.shirt || '#ffffff';
+    g.beginPath(); g.moveTo(-10, -142); g.lineTo(10, -142); g.lineTo(0, -112); g.fill();
+    if (top.bow) { g.fillStyle = top.tie; g.beginPath(); g.moveTo(-10, -144); g.lineTo(-10, -134); g.lineTo(0, -139); g.lineTo(10, -134); g.lineTo(10, -144); g.lineTo(0, -139); g.fill(); }
+    else rect(top.tie, -3, -140, 6, 30);
+    rect('#222', 4, -100, 4, 4); rect('#222', 4, -90, 4, 4);
+  }
   if (top?.look === 'jacket') { rect('#7a5a00', -2, -142, 4, 64); rect('#fff1a8', -24, -140, 10, 14); rect('#fff1a8', 14, -140, 10, 14); }
 
   // Kopf
@@ -154,7 +181,11 @@ export function drawAvatar(g, x, y, s, outfit) {
   rect('#111', -10, -168, 5, 6);
   rect('#111', 5, -168, 5, 6);
   rect('#b04040', -6, -153, 12, 3);
-  if (gl) {
+  if (gl?.look === 'monocle') {
+    g.strokeStyle = gl.color; g.lineWidth = 2.5;
+    g.beginPath(); g.arc(9, -166, 7, 0, Math.PI * 2); g.stroke();
+    g.beginPath(); g.moveTo(15, -162); g.lineTo(18, -140); g.stroke();
+  } else if (gl) {
     const [l, r] = gl.look === '3d' ? ['#ff3b3b', '#00b8ff'] : ['#111111', '#111111'];
     rect(gl.look === '3d' ? '#ffffff' : '#222', -18, -171, 36, 3);
     rect(l, -16, -171, 13, 9);
@@ -167,6 +198,10 @@ export function drawAvatar(g, x, y, s, outfit) {
     g.fillStyle = hat.color; g.beginPath(); g.arc(0, -170, 24, Math.PI, 0); g.fill();
     rect('#ffffff', -24, -176, 48, 8);
     circle('#ffffff', 0, -197, 6);
+  } else if (hat?.look === 'tophat') {
+    rect(hat.color, -30, -184, 60, 6);
+    rect(hat.color, -18, -226, 36, 44);
+    rect('#d8282a', -18, -192, 36, 7);
   } else if (hat?.look === 'crown') {
     g.fillStyle = hat.color;
     g.beginPath();

@@ -480,3 +480,18 @@ body.touch #prompt {
 #admin .admin-pin { display: none; }
 #admin.locked .admin-body { display: none; }
 #admin.locked .admin-pin { display: block; }
+
+/* Kleiderschrank-Knopf (Handy) – rückt nach links, wenn es keinen Pass-Knopf gibt */
+#wardrobe-btn {
+  position: fixed;
+  z-index: 6;
+  width: 46px;
+  height: 46px;
+  padding: 0;
+  font-size: 20px;
+  background: rgba(7, 4, 15, 0.7);
+  border: 2px solid #ff4fa3;
+  top: calc(12px + env(safe-area-inset-top));
+  left: calc(124px + env(safe-area-inset-left));
+}
+#wardrobe-btn.shift { left: calc(68px + env(safe-area-inset-left)); }

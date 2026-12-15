@@ -40,6 +40,7 @@ const touchHelp = document.querySelector('.touch-help');
 const hud = $('hud');
 const toastEl = $('toast');
 const passBtn = $('pass-btn');
+const wardrobeBtn = $('wardrobe-btn');
 
 // Steuerungs-Hinweis auf dem Startbildschirm passend zum Gerät
 if (TOUCH) {
@@ -181,9 +182,12 @@ function updateHud() {
   const lucky = boost.lucky > 0 ? `<span>🍩 x2 · ${boost.lucky}</span>` : '';
   const jobTxt = job ? `<span class="job">🍕 → ${job.target.name} · ${Math.max(0, Math.ceil((job.until - performance.now()) / 1000))}s</span>` : '';
   const pass = owned.has('pass') && !TOUCH ? '<span class="pass">🪪 P</span>' : '';
+  const ward = !TOUCH && [...owned].some((id) => ITEMS[id]?.effect === 'wear') ? '<span class="pass">👕 I</span>' : '';
   const free = adminFlags.free ? '<span class="admin">🛠 FREE</span>' : '';
-  hud.innerHTML = `<span>🪙 ${coins}</span><span>🎟 ${tickets}</span><span>🏆 ${prizeCount()}</span>${speed}${lucky}${jobTxt}${pass}${free}`;
+  hud.innerHTML = `<span>🪙 ${coins}</span><span>🎟 ${tickets}</span><span>🏆 ${prizeCount()}</span>${speed}${lucky}${jobTxt}${pass}${ward}${free}`;
   passBtn.classList.toggle('hidden', !owned.has('pass'));
+  wardrobeBtn.classList.toggle('hidden', ![...owned].some((id) => ITEMS[id]?.effect === 'wear'));
+  wardrobeBtn.classList.toggle('shift', !owned.has('pass'));
   if (gameCoins) gameCoins.textContent = `🪙 ${coins}`;
 }
 function addTickets(n) {
@@ -307,7 +311,7 @@ async function openGame(machine) {
         return it.effect === 'wear' && outfit[it.slot] === it.id ? 'WEARING' : 'OWNED';
       },
       // Figur malen (Klamottenladen, ARCADE PASS) + Status-Daten
-      avatar: machine.shop?.goods === 'clothes' || machine.id === 'status' ? (g, x, y, sz) => drawAvatar(g, x, y, sz, outfit) : undefined,
+      avatar: ['clothes', 'suits'].includes(machine.shop?.goods) || machine.id === 'status' ? (g, x, y, sz) => drawAvatar(g, x, y, sz, outfit) : undefined,
       status: getStatus,
       buy: (it) => buyItem(it),
       close: () => closeGame(true),
@@ -352,6 +356,12 @@ function buyItem(it) {
     const on = outfit[it.slot] !== it.id;
     wear(it, on);
     return { ok: true, msg: on ? 'LOOKING GOOD!' : 'TAKEN OFF' };
+  }
+  if (it.effect === 'undress') {
+    outfit = {};
+    save('arcade-outfit', outfit);
+    dressMannequin();
+    return { ok: true, msg: 'BACK TO BASICS!' };
   }
   if (once && owned.has(it.id)) return { ok: false, msg: 'YOU ALREADY HAVE IT' };
   if (it.effect === 'job') {
@@ -448,6 +458,30 @@ function getStatus() {
     ],
   };
 }
+// Kleiderschrank (Taste I / 👕-Knopf): alle gekauften Klamotten, direkt an- und ausziehen
+const SLOT_NAME = { hat: 'HAT', glasses: 'GLASSES', top: 'TOP', shoes: 'SHOES' };
+function openWardrobe() {
+  if (inGame) return;
+  const mine = Object.values(ITEMS)
+    .filter((it) => it.effect === 'wear' && owned.has(it.id))
+    .sort((a, b) => Object.keys(SLOT_NAME).indexOf(a.slot) - Object.keys(SLOT_NAME).indexOf(b.slot));
+  if (!mine.length) {
+    beep(200, 0.2, 'sawtooth', 0.05);
+    toast('👕 Dein Kleiderschrank ist noch leer – kauf Klamotten bei THREADS oder SUITS!', '#ff4fa3', 3200);
+    return;
+  }
+  const items = [
+    ...mine.map((it) => ({ ...it, desc: SLOT_NAME[it.slot] + (it.look === 'suit' ? ' (SUIT)' : '') })),
+    { id: 'undress', name: 'TAKE OFF ALL', price: 0, tag: 'RESET', desc: 'BACK TO BASICS', effect: 'undress' },
+  ];
+  openGame({
+    id: 'wardrobe', title: 'WARDROBE', color: '#ff4fa3', cost: 0,
+    shop: { name: 'WARDROBE', sign: '#ff4fa3', goods: 'clothes', items, hint: 'UP/DOWN + SPACE = WEAR' },
+    load: () => import('./games/shop.js'),
+  });
+}
+wardrobeBtn.addEventListener('click', () => openWardrobe());
+
 function openStatus(force = false) {
   if (inGame) return;
   if (!owned.has('pass') && !force) {
@@ -611,7 +645,7 @@ async function init3D() {
   const solids = [...world.colliders, ...cabinets.map((c) => c.box)];
 
   // Puppe im Klamottenladen trägt immer dein aktuelles Outfit
-  dressMannequin = () => { if (world.mannequin) dressAvatar(world.mannequin, outfit); };
+  dressMannequin = () => world.mannequins.forEach((m) => dressAvatar(m, outfit));
   dressMannequin();
 
   // ---------- Admin-Menü (admin.js) ----------
@@ -793,7 +827,7 @@ async function init3D() {
     g.textAlign = 'center';
     g.fillStyle = '#120a24';
     g.font = `40px ${FONT}`;
-    g.fillText('the ARCADE.', 360, 770);
+    g.fillText('NEON ALLEY', 360, 770);
     g.font = `18px ${FONT}`;
     g.fillStyle = '#ff2bd6';
     g.fillText(new Date().toLocaleDateString('de-DE') + '  ·  GAME ON!', 360, 830);
@@ -872,6 +906,7 @@ async function init3D() {
     if (e.repeat) return;
     if (e.code === 'KeyE' && controls.isLocked && nearest) nearest.action();
     if (e.code === 'KeyP' && controls.isLocked && !e.ctrlKey) openStatus();
+    if (e.code === 'KeyI' && controls.isLocked && !e.ctrlKey) openWardrobe();
     // Geheimcode auch direkt in der Halle: ↑↑↓↓←→←→ B A
     if (controls.isLocked) {
       konami = e.code === KONAMI[konami] ? konami + 1 : (e.code === KONAMI[0] ? 1 : 0);
@@ -1071,7 +1106,7 @@ async function init3D() {
       if (inside && !wasInside) {
         beep(1319, 0.35, 'sine', 0.07);
         setTimeout(() => beep(1047, 0.5, 'sine', 0.07), 280);
-        if (!welcomed) { welcomed = true; toast('WELCOME TO THE ARCADE!', '#00e5ff', 2500); }
+        if (!welcomed) { welcomed = true; toast('WELCOME TO NEON ALLEY!', '#00e5ff', 2500); }
       }
       wasInside = inside;
     }

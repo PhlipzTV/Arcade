@@ -2,7 +2,7 @@
 // Party, Spielstand löschen.
 //
 // So geht's auf:  Strg + Shift + A  ·  Adresse mit #admin am Ende (…/Arcade/#admin)
-//                 ·  Handy: 5× schnell auf das Wort „ARCADE“ im Startbildschirm tippen
+//                 ·  Handy: 5× schnell auf den Namen „NEON ALLEY“ im Startbildschirm tippen
 // Dann die PIN eingeben. Start-PIN: 2580 (im Menü unter „PIN ändern“ austauschen).
 //
 // Wichtig: Das Menü ändert nur den Spielstand in DIESEM Browser. Es gibt keinen Server –
@@ -159,7 +159,7 @@ export function setupAdmin(api) {
   let taps = [];
   logo?.addEventListener('click', () => {
     const now = performance.now();
-    taps = taps.filter((t) => now - t < 2000);
+    taps = taps.filter((t) => now - t < 3000);
     taps.push(now);
     if (taps.length >= 5) { taps = []; open(); }
   });

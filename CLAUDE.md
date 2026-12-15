@@ -1,7 +1,7 @@
-# the ARCADE. – Projektinfos für Claude Code
+# NEON ALLEY – Projektinfos für Claude Code
 
 ## Worum geht's
-Eine spaßige, begehbare 3D-Website: eine Neon-Arcade-Halle im Browser.
+Eine spaßige, begehbare 3D-Website: **NEON ALLEY** – eine Neon-Arcade-Halle mit kleiner Stadt im Browser (früher „the ARCADE.“).
 Man läuft mit WASD herum, schaut mit der Maus, und an jedem Automaten startet man mit **E** ein kleines Minispiel.
 Vorbild für Stil und Gefühl war „the MUSEUM of flomado.“ (https://flomado--museum.pages.dev): simpler Inhalt, starke Verpackung.
 
@@ -70,13 +70,16 @@ Dann im Browser `http://localhost:3000` bzw. `http://localhost:8000` öffnen.
 
 ## Geld (Münzen 🪙)
 - Start mit 10 Münzen (`arcade-coins`). Automaten kosten 1 pro Runde, CLAW + AIR HOCKEY 2, Flipper + Basketball 1, ??? gratis (`cost` in machines.js).
-- Geld verdienen: Münzen liegen überall (Stadt, Läden, Halle) und wachsen nach 1–2 Min. nach · Pizza-Job bei PIZZA (Lichtstrahl zeigt das Ziel, Lohn nach Strecke + Restzeit) · Teller spülen im DINER (`games/dishes.js`, 1 Münze pro Teller) · Sofa in der Chill-Ecke durchsuchen (alle 90 s).
+- Geld verdienen: Münzen liegen verteilt (ca. 16 Stück: Stadt, jeder 3. Laden, 2 in der Halle) und wachsen erst nach 3–5 Min. nach · Pizza-Job bei PIZZA (Lichtstrahl zeigt das Ziel, Lohn nach Strecke + Restzeit) · Teller spülen im DINER (`games/dishes.js`, 1 Münze pro Teller) · Sofa in der Chill-Ecke durchsuchen (alle 90 s).
 - **THREADS** (Klamotten, ganz links): Mütze, Brille, Oberteil, Schuhe – einmal gekauft = für immer (`arcade-items`), nochmal auswählen = an/aus (`arcade-outfit`). Puppe „YOUR LOOK“ im Laden trägt dein Outfit. Rollschuhe = 15 % schneller.
+- **SUITS** (ganz links, neben THREADS): 5 Anzüge (mit passender Hose, Krawatte/Fliege), Zylinder, Monokel, Lackschuhe. Anzug = Oberteil-Platz.
+- **Kleiderschrank**: Taste I (Handy: 👕-Knopf) – alle gekauften Klamotten direkt an-/ausziehen, „TAKE OFF ALL“. Nutzt `games/shop.js` mit `hint`/`tag`.
 - **GADGETS** (ganz rechts): ARCADE PASS (Taste P / 🪪-Knopf → `games/status.js`: Rang, Statistik, Highscores, Sachen) und Münz-Magnet (sammelt aus 2 m ein). Statistik steht in `arcade-stats`.
+- Ladenzeile: DINER steht immer genau gegenüber der Hallentür, die anderen links/rechts davon (Reihenfolge = shops.js).
 - Läden: an der Theke E → Speisekarte (`games/shop.js`, scrollt bei mehr als 5 Artikeln). Wirkungen: Kaffee/Milchshake = schneller laufen, Glücks-Donut = doppelte Tickets, Regenbogen-Eis = Mini-Party, Party-Pizza = Tickets, Schallplatten = neue Jukebox-Songs, Comics/Spielzeug = Sammlung (`arcade-items`, steht in der HALL OF FAME).
 
 ## Admin-Menü (admin.js)
-- Öffnen: Strg+Shift+A · Adresse mit `#admin` · Handy: 5× schnell auf „ARCADE“ im Startbildschirm. Start-PIN **2580** (im Menü änderbar, gespeichert in `arcade-admin-pin`).
+- Öffnen: Strg+Shift+A · Adresse mit `#admin` · Handy: 5× schnell auf „NEON ALLEY“ im Startbildschirm. Start-PIN **2580** (im Menü änderbar, gespeichert in `arcade-admin-pin`).
 - Kann: Münzen/Tickets geben, Gratis spielen, Turbo, alles freischalten, Party, Status ansehen, Teleport, Spielstand löschen.
 - Gilt nur für den Browser, in dem man es benutzt (kein Server). Kein echter Schutz – wer sich auskennt, kann im Browser sowieso alles ändern.
 
@@ -111,6 +114,8 @@ Dann im Browser `http://localhost:3000` bzw. `http://localhost:8000` öffnen.
 - [x] Nacht, begehbare Läden mit Einkauf, Münzen + Jobs (Pizza ausliefern, Spülen)
 - [x] Handy-Steuerung: links ziehen = Joystick, rechts wischen = umsehen, Schild antippen = spielen; in Spielen Tippen = Leertaste, Wischen = Pfeiltaste
 - [x] Klamottenladen (für immer behalten), ARCADE PASS mit Status, Münz-Magnet, Admin-Menü
+- [x] Name NEON ALLEY, SUITS-Laden, Kleiderschrank (Taste I), weniger Münzen
+- [x] Halle „arcadiger“: Schwarzlicht-Teppich, Lauflichter um Schild + Tür, Neonröhren an der Decke, Pixel-Bilder (winkendes Alien), INSERT COIN / PRESS START / HI-SCORE (`buildArcadeVibe` in world.js)
 - [ ] Veröffentlichen über Cloudflare Pages
 
 ## Veröffentlichen

@@ -26,6 +26,20 @@ export const isOnce = (it) => ONCE.includes(it.effect);
 
 export const SHOPS = [
   {
+    name: 'SUITS', sign: '#ffd23f', wall: '#e6dccb', trim: '#3a2e22', awning: ['#14110d', '#ffd23f'], w: 9, h: 10, goods: 'suits',
+    floor: ['#2a2420', '#3a322c'], keeper: { shirt: '#14110d', hat: 'tophat' },
+    items: [
+      { id: 'suit-black', name: 'BLACK TUXEDO', price: 40, desc: 'SUIT - WITH BOW TIE', effect: 'wear', slot: 'top', look: 'suit', color: '#16161c', pants: '#16161c', tie: '#111111', bow: true },
+      { id: 'suit-white', name: 'WHITE SUIT', price: 45, desc: 'SUIT - FRESH & CLEAN', effect: 'wear', slot: 'top', look: 'suit', color: '#f2f2f2', pants: '#e6e6e6', tie: '#ff2bd6' },
+      { id: 'suit-neon', name: 'NEON SUIT', price: 55, desc: 'SUIT - PINK POWER', effect: 'wear', slot: 'top', look: 'suit', color: '#ff2bd6', pants: '#c41fa6', tie: '#00e5ff' },
+      { id: 'suit-blue', name: 'MIDNIGHT SUIT', price: 50, desc: 'SUIT - DARK BLUE', effect: 'wear', slot: 'top', look: 'suit', color: '#1c2a5a', pants: '#1c2a5a', tie: '#ffd23f' },
+      { id: 'suit-gold', name: 'GOLD SUIT', price: 120, desc: 'SUIT - SHOWSTOPPER!', effect: 'wear', slot: 'top', look: 'suit', color: '#ffd23f', pants: '#d9a400', tie: '#16161c', bow: true },
+      { id: 'wear-tophat', name: 'TOP HAT', price: 20, desc: 'HAT - VERY FANCY', effect: 'wear', slot: 'hat', look: 'tophat', color: '#16161c' },
+      { id: 'wear-monocle', name: 'MONOCLE', price: 12, desc: 'GLASSES - INDEED.', effect: 'wear', slot: 'glasses', look: 'monocle', color: '#ffd23f' },
+      { id: 'wear-loafers', name: 'SHINY LOAFERS', price: 15, desc: 'SHOES - SO SHINY', effect: 'wear', slot: 'shoes', look: 'loafers', color: '#16161c' },
+    ],
+  },
+  {
     name: 'THREADS', sign: '#ff4fa3', wall: '#e9d4f7', trim: '#7a3f9a', awning: ['#2a1238', '#ff4fa3'], w: 9, h: 8, goods: 'clothes',
     floor: ['#f6eefc', '#d9c4ec'], keeper: { shirt: '#2a1238', hat: 'beanie' },
     items: [

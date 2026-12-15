@@ -116,6 +116,7 @@ function drawGoods(g, kind, x, y, w, h) {
         case 'records':g.fillStyle = '#111'; g.beginPath(); g.arc(cx, by - 18, 17, 0, Math.PI * 2); g.fill(); g.fillStyle = c; g.beginPath(); g.arc(cx, by - 18, 6, 0, Math.PI * 2); g.fill(); break;
         case 'ice':    g.fillStyle = '#e2b071'; g.beginPath(); g.moveTo(cx - 9, by - 20); g.lineTo(cx + 9, by - 20); g.lineTo(cx, by); g.fill(); g.fillStyle = ['#ff9ec7', '#fff4d6', '#9be3ff'][i % 3]; g.beginPath(); g.arc(cx, by - 24, 10, 0, Math.PI * 2); g.fill(); break;
         case 'clothes':g.fillStyle = '#888'; g.fillRect(cx - 1, by - 36, 2, 5); g.fillStyle = c; g.beginPath(); g.moveTo(cx - 8, by - 31); g.lineTo(cx + 8, by - 31); g.lineTo(cx + 16, by - 24); g.lineTo(cx + 11, by - 20); g.lineTo(cx + 10, by - 2); g.lineTo(cx - 10, by - 2); g.lineTo(cx - 11, by - 20); g.lineTo(cx - 16, by - 24); g.fill(); break;
+        case 'suits':  g.fillStyle = '#888'; g.fillRect(cx - 1, by - 38, 2, 5); g.fillStyle = ['#16161c', '#1c2a5a', '#f2f2f2', '#ff2bd6'][i % 4]; g.beginPath(); g.moveTo(cx - 9, by - 33); g.lineTo(cx + 9, by - 33); g.lineTo(cx + 13, by - 2); g.lineTo(cx - 13, by - 2); g.fill(); g.fillStyle = '#fff'; g.beginPath(); g.moveTo(cx - 4, by - 33); g.lineTo(cx + 4, by - 33); g.lineTo(cx, by - 20); g.fill(); g.fillStyle = '#d8282a'; g.fillRect(cx - 1, by - 31, 2, 10); break;
         case 'gadgets':g.fillStyle = '#1a1a24'; g.fillRect(cx - 10, by - 34, 20, 32); g.fillStyle = c; g.fillRect(cx - 7, by - 30, 14, 22); g.fillStyle = '#fff'; g.fillRect(cx - 2, by - 6, 4, 2); break;
         case 'donuts': g.fillStyle = '#e2a05a'; g.beginPath(); g.arc(cx, by - 14, 13, 0, Math.PI * 2); g.fill(); g.fillStyle = ['#ff9ec7', '#7a4a2a', '#fff'][i % 3]; g.beginPath(); g.arc(cx, by - 15, 11, 0, Math.PI * 2); g.fill(); g.fillStyle = '#fff2cf'; g.beginPath(); g.arc(cx, by - 14, 4, 0, Math.PI * 2); g.fill(); break;
       }
@@ -215,6 +216,7 @@ function shopkeeper(parent, cfg, z) {
   switch (cfg.hat) {
     case 'chef': cyl(g, 0.2, 0.17, 0.32, white, [0, 2.02, 0], 12); ball(g, 0.2, white, [0, 2.2, 0]); break;
     case 'cap': cyl(g, 0.21, 0.22, 0.12, basic(cfg.shirt === '#ffffff' ? 0xd8282a : cfg.shirt), [0, 1.88, 0], 12); box(g, [0.3, 0.03, 0.2], basic(0x222222), [0, 1.84, 0.22]); break;
+    case 'tophat': cyl(g, 0.3, 0.3, 0.03, basic(0x16161c), [0, 1.9, 0], 14); cyl(g, 0.17, 0.18, 0.34, basic(0x16161c), [0, 2.08, 0], 14); cyl(g, 0.182, 0.182, 0.06, basic(0xd8282a), [0, 1.95, 0], 14); break;
     case 'beanie': ball(g, 0.215, basic(0xff4fa3), [0, 1.8, 0]); cyl(g, 0.22, 0.22, 0.07, white, [0, 1.82, 0], 12); ball(g, 0.06, white, [0, 2.04, 0]); break;
     case 'paper': box(g, [0.36, 0.14, 0.2], white, [0, 1.9, 0]); break;
     case 'glasses': for (const x of [-0.08, 0.08]) box(g, [0.11, 0.08, 0.02], basic(0x111111), [x, 1.76, 0.21]); break;
@@ -330,7 +332,7 @@ function buildShop(scene, solid, shop, x, front) {
 
   // Klamottenladen: Puppe mit DEINEM Outfit auf einem Podest + Spiegel
   let mannequin = null;
-  if (shop.goods === 'clothes') {
+  if (shop.goods === 'clothes' || shop.goods === 'suits') {
     const px = w / 2 - 1.6, pz = -1.2;
     const pod = cyl(g, 0.55, 0.6, 0.25, basic(shade(shop.trim, 0.9)), [px, 0.125, pz], 20);
     solid(pod);
@@ -515,22 +517,24 @@ export function buildTown(scene, solid, { FACADE, STREET_Z, HALL_HALF }) {
   const spots = [];
   const targets = [];        // Lieferziele für den Pizza-Job: { name, x, z }
   const coinSpots = [];      // hier liegen Münzen
-  let mannequin = null;      // Puppe im Klamottenladen (trägt dein Outfit)
+  const mannequins = [];     // Puppen in THREADS + SUITS (tragen dein Outfit)
   const farWalk = STREET_Z + 4.5;
   const shopFront = STREET_Z + 5.6;
 
-  // --- Ladenzeile gegenüber (DINER genau gegenüber der Arcade-Tür) ---
+  // --- Ladenzeile gegenüber (DINER genau gegenüber der Arcade-Tür, die anderen links + rechts daneben) ---
   const gap = 1.2;
-  const totalW = SHOPS.reduce((s, sh) => s + sh.w, 0) + gap * (SHOPS.length - 1);
-  let x = -totalW / 2;
+  const mid = SHOPS.findIndex((sh) => sh.name === 'DINER');
+  const centers = [];
+  centers[mid] = 0;
+  for (let i = mid - 1; i >= 0; i--) centers[i] = centers[i + 1] - SHOPS[i + 1].w / 2 - gap - SHOPS[i].w / 2;
+  for (let i = mid + 1; i < SHOPS.length; i++) centers[i] = centers[i - 1] + SHOPS[i - 1].w / 2 + gap + SHOPS[i].w / 2;
   for (const shop of SHOPS) {
-    const cx = x + shop.w / 2;
+    const cx = centers[SHOPS.indexOf(shop)];
     const info = buildShop(scene, solid, shop, cx, shopFront);
     spots.push({ id: 'shop', shop: shop.name, ...info.counter, label: `${shop.name} – einkaufen`, color: shop.sign, reach: 2.4 });
     targets.push({ name: shop.name, ...info.door });
-    coinSpots.push(info.inside[SHOPS.indexOf(shop) % 2]);   // eine Münze im Laden
-    if (info.mannequin) mannequin = info.mannequin;
-    x += shop.w + gap;
+    if (SHOPS.indexOf(shop) % 3 === 0) coinSpots.push(info.inside[0]);   // in jedem 3. Laden liegt eine Münze
+    if (info.mannequin) mannequins.push(info.mannequin);
   }
 
   // --- Nachbarn ---
@@ -576,15 +580,14 @@ export function buildTown(scene, solid, { FACADE, STREET_Z, HALL_HALF }) {
   solid(mail);
 
   // --- Münzen draußen ---
+  // (bewusst nicht zu viele – Geld soll man sich verdienen)
   for (const [cx, cz, v] of [
-    [-8, STREET_Z - 4.6], [9, STREET_Z - 4.6], [-20, STREET_Z - 4.6], [21, STREET_Z - 4.6], [-35, STREET_Z - 4.6], [36, STREET_Z - 4.6],
-    [-14, farWalk], [3, farWalk], [17, farWalk], [-29, farWalk], [31, farWalk],
-    [0, STREET_Z + 0.2], [-6, FACADE + 4.5], [6, FACADE + 2.5],
-    [-19.9, FACADE + 2.5], [HALL_HALF + 8, FACADE + 6], [HALL_HALF + 14, FACADE - 9, 5],
-    [-54, FACADE + 4], [54, FACADE + 4], [-48, STREET_Z - 4.6, 5], [47, farWalk, 5],
+    [9, STREET_Z - 4.6], [-20, STREET_Z - 4.6], [36, STREET_Z - 4.6],
+    [-14, farWalk], [31, farWalk], [0, STREET_Z + 0.2],
+    [-19.9, FACADE + 2.5], [HALL_HALF + 14, FACADE - 9, 5], [-54, FACADE + 4], [47, farWalk, 5],
   ]) coinSpots.push({ x: cx, z: cz, value: v || 1 });
 
-  return { spots, targets, coinSpots, mannequin };
+  return { spots, targets, coinSpots, mannequins };
 }
 
 // Parkplatz rechts neben der Arcade mit ein paar Autos
