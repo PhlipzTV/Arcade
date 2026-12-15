@@ -14,7 +14,9 @@ Vorbild für Stil und Gefühl war „the MUSEUM of flomado.“ (https://flomado-
 ## Technik
 - Reines HTML/CSS/JavaScript, **kein Build-Tool**, kein npm nötig.
 - 3D mit **three.js 0.160** über CDN (siehe Importmap in `index.html`).
-- Schriften: „Press Start 2P“ (Pixel) und „Inter“ von Google Fonts.
+- Schriften (Google Fonts): **Orbitron** (Schilder, Überschriften), **Rajdhani** (Bedienoberfläche, Tafeln), „Press Start 2P“ nur noch auf Automaten-Bildschirmen und in Minispielen, „Inter“ als Ersatz.
+- Look „Cyberpunk-Nacht“ (Design 2.0): dunkle Flächen, wenige kräftige Neonfarben (Pink `#ff2d95`, Cyan, Violett `#8a3dff`, Amber `#ffc23d`, Mint `#2dffc4`), keine Emojis in der Oberfläche (`toast()` filtert sie raus), schmale Text-Chips oben statt bunter Kästen.
+- Kein Sprinten (Shift macht nichts), Grundtempo `SPEED = 5`.
 - Highscores in `localStorage` (Schlüssel `arcade-best-<id>`).
 - Sounds werden per Web Audio erzeugt (keine Sounddateien).
 
@@ -38,10 +40,13 @@ Dann im Browser `http://localhost:3000` bzw. `http://localhost:8000` öffnen.
 | `world.js` | Die Halle: Gebäude, Einrichtung, Tanzfläche + Discokugel, Jukebox, Flipper, Basketball, Fotoautomat, Pflanzen, Ruhmeshalle, Licht, Stellplätze (`MACHINE_SPOTS`), interaktive Stellen (`spots`), Effekte für main.js (`fx`), Preisliste (`PRIZES`) |
 | `town.js` | Die Stadt draußen bei Nacht: begehbare Läden gegenüber (Theke, Verkäufer, Regale, Speisekarte), Bowling, Parkplatz, 2 Wohnhäuser, Laternen, Bäume, Bänke, Zebrastreifen, Lieferziele (`targets`), Münz-Plätze |
 | `shops.js` | Welche Läden es gibt und was man dort kaufen kann (Preis + Wirkung), `isOnce` = für immer behalten |
-| `avatar.js` | Figuren mit echten Proportionen (Gelenke für Arme/Beine/Kopf): `buildAvatar(look)`, `dressAvatar(figur, outfit)`, `animateAvatar(figur, phase, stärke)` = Laufen, `drawAvatar(...)` = flache Figur für ARCADE PASS und Laden-Menü. Benutzt für dich selbst, Verkäufer und Schaufensterpuppen |
-| `map.js` | Karte (Taste M / 🗺-Knopf): Halle, Läden, Münzen, Pizza-Ziel, Pfeil = du |
+| `avatar.js` | Figuren mit echten Proportionen (Gelenke für Arme/Beine/Kopf): `buildAvatar(look)`, `dressAvatar(figur, outfit)`, `animateAvatar(figur, phase, stärke)` = Laufen, `drawAvatar(...)` = flache Figur für den ARCADE PASS. Benutzt für dich selbst, Verkäufer und Schaufensterpuppen |
+| `map.js` | Karte (Taste M / Karten-Knopf): Halle, Läden, Münzen, Pizza-Ziel, Pfeil = du |
 | `admin.js` | Admin-Menü (Strg+Shift+A, `#admin` in der Adresse, Handy: 5× aufs Logo tippen) mit PIN |
 | `money.js` | Münzen zum Aufsammeln (wachsen nach), Leuchtstrahl fürs Pizza-Ausliefern, Glüh-Effekt |
+| `bake.js` | **Leistung**: klebt nach dem Aufbau alle Teile, die sich nie bewegen, zu wenigen großen Teilen zusammen (pro Material + 22-m-Gegend) und gibt einfarbigen Flächen eine feste Schattierung. Was sich bewegt, wird per Probe-Abspielen erkannt. Von Hand schützen: `obj.userData.dynamic = true`, `mat.userData.live = true` (Material ändert sich später); Figuren (`userData.rig`) bleiben einzeln, außer `userData.bakeable` (Verkäufer). |
+| `items3d.js` | `itemModel(artikel)`: echte kleine 3D-Modelle für alle Artikel (Essen, Spielzeug, Comics, Platten, Klamotten, Preise, geheime Preise) – benutzt in Läden-Regalen, Preis-Theke, Greifautomat, Wohnungs-Regal und im Schau-Regal |
+| `showcase.js` | **Schau-Regal**: eigener kleiner 3D-Raum mit Sockeln; ◀ ▶ / A D / Wischen fährt von Artikel zu Artikel, Leertaste/Knopf = kaufen/anziehen. Klamotten an einer Puppe zum Anprobieren. Benutzt für alle Läden, Preis-Theke, Kleiderschrank, Regal „MY PRIZES“ |
 | `build.js` | Kleine Bau-Helfer (Kasten, Zylinder, Leuchtschrift, Bild, Auto), benutzt von world.js und town.js |
 | `music.js` | Chiptune-Jukebox: Songs werden live per Web Audio erzeugt (3 Songs gesperrt – Schallplatten im VINYL-Laden) |
 | `machines.js` | Liste aller Automaten (Titel, Farbe, welches Spiel) + `PROP_GAMES` (Greifautomat, Air-Hockey) |
@@ -74,10 +79,10 @@ Dann im Browser `http://localhost:3000` bzw. `http://localhost:8000` öffnen.
 - Geld verdienen: Münzen liegen verteilt (ca. 16 Stück: Stadt, jeder 3. Laden, 2 in der Halle) und wachsen erst nach 3–5 Min. nach · Pizza-Job bei PIZZA (Lichtstrahl zeigt das Ziel, Lohn nach Strecke + Restzeit) · Teller spülen im DINER (`games/dishes.js`, 1 Münze pro Teller) · Sofa in der Chill-Ecke durchsuchen (alle 90 s).
 - **THREADS** (Klamotten, ganz links): Mütze, Brille, Oberteil, Schuhe – einmal gekauft = für immer (`arcade-items`), nochmal auswählen = an/aus (`arcade-outfit`). Puppe „YOUR LOOK“ im Laden trägt dein Outfit. Rollschuhe = 15 % schneller.
 - **SUITS** (ganz links, neben THREADS): 5 Anzüge (mit passender Hose, Krawatte/Fliege), Zylinder, Monokel, Lackschuhe. Anzug = Oberteil-Platz.
-- **Kleiderschrank**: Taste I (Handy: 👕-Knopf) – alle gekauften Klamotten direkt an-/ausziehen, „TAKE OFF ALL“. Nutzt `games/shop.js` mit `hint`/`tag`.
-- **GADGETS** (ganz rechts): ARCADE PASS (Taste P / 🪪-Knopf → `games/status.js`: Rang, Statistik, Highscores, Sachen) und Münz-Magnet (sammelt aus 2 m ein). Statistik steht in `arcade-stats`.
+- **Kleiderschrank**: Taste I (Handy: Kleiderbügel-Knopf) – alle gekauften Klamotten im Schau-Regal an-/ausziehen, „ALLES AUSZIEHEN“.
+- **GADGETS** (ganz rechts): ARCADE PASS (Taste P / Ausweis-Knopf → `games/status.js`: Rang, Statistik, Highscores, Sachen) und Münz-Magnet (sammelt aus 2 m ein). Statistik steht in `arcade-stats`.
 - Ladenzeile: DINER steht immer genau gegenüber der Hallentür, die anderen links/rechts davon (Reihenfolge = shops.js).
-- Läden: an der Theke E → Speisekarte (`games/shop.js`, scrollt bei mehr als 5 Artikeln). Wirkungen: Kaffee/Milchshake = schneller laufen, Glücks-Donut = doppelte Tickets, Regenbogen-Eis = Mini-Party, Party-Pizza = Tickets, Schallplatten = neue Jukebox-Songs, Comics/Spielzeug = Sammlung (`arcade-items`, steht in der HALL OF FAME).
+- Läden: an der Theke E → Schau-Regal (`openShop` in main.js → `showcase.js`), man sieht jeden Artikel vorher in 3D. `games/shop.js` gibt es nicht mehr. Wirkungen: Kaffee/Milchshake = schneller laufen, Glücks-Donut = doppelte Tickets, Regenbogen-Eis = Mini-Party, Party-Pizza = Tickets, Schallplatten = neue Jukebox-Songs, Comics/Spielzeug = Sammlung (`arcade-items`, steht in der HALL OF FAME).
 
 ## Third Person (main.js)
 - `P` = wo du stehst (Augenhöhe 1,7). `aim` = unsichtbarer Blick-Punkt, den die Maus dreht (PointerLockControls hängt an `aim`, nicht an der Kamera).
@@ -88,6 +93,13 @@ Dann im Browser `http://localhost:3000` bzw. `http://localhost:8000` öffnen.
 - **HOUSE 7** (links draußen) kann man für 60 Münzen kaufen (`HOME_PRICE`, gehört dann zu `arcade-items` als `home`). Drinnen: Kleiderschrank, Regal mit deinen Preisen („MY PRIZES“), Bett (alle 5 Min. → neue Münzen überall, `arcade-sleep`), Fernseher. Gebaut in `buildApartment` (world.js), Haus in `buildHouse(..., open=true)` (town.js).
 - **Tägliche Belohnung** (`dailyReward` in main.js, `arcade-daily`): Tag 1 = 5 Münzen, jeder Tag am Stück +3, höchstens 25. Tag verpasst = zurück auf Tag 1.
 - **BOWLING** an der Bowling-Tür: 5 Durchgänge à 2 Würfe, 2 Münzen pro Runde (`PROP_GAMES.bowling`).
+
+## Preis-Theke & geheime Preise
+- Preise (`PRIZES` in world.js): NEON KEYCHAIN 10, CHROME DICE 40, CYBER FIGURE 80, RETRO HANDHELD 200, NEON KATANA 500 Tickets. Alte Preis-Namen werden beim Laden umbenannt (`OLD_PRIZE_NAMES`).
+- Geheime Preise (`SECRET_PRIZES`): im Regal nur schwarzer Umriss + „???“, jeweils nur einmal. Freischalten (siehe `check`): GOLDEN TOKEN = Party-Modus gefunden · HOLO CARD = 5 Tage Tagesbonus am Stück · COURIER JACKET = 10 Pizzen ausgeliefert · BOWLING TROPHY = 80+ Punkte beim Bowling · NEON DIAMOND = insgesamt 500 Münzen verdient. Danach kann man sie für Tickets eintauschen.
+
+## Automaten
+- Gehäuse = ausgeschnittenes Seitenprofil (`CAB_PROFILE` in main.js, Breite `CAB_W`), Bildschirm sitzt genau in der schrägen Fläche, Bedienfeld mit Stick + Knöpfen, Münztür, Leuchtkanten. Bildschirm-Bild: `screenTexture`, Schild oben: `marqueeTexture`.
 
 ## Admin-Menü (admin.js)
 - Öffnen: Strg+Shift+A · Adresse mit `#admin` · Handy: 5× schnell auf „NEON ALLEY“ im Startbildschirm. Start-PIN **2580** (im Menü änderbar, gespeichert in `arcade-admin-pin`).
@@ -111,7 +123,7 @@ Dann im Browser `http://localhost:3000` bzw. `http://localhost:8000` öffnen.
 - [x] SPACE (Drohnen-Schwärme, Dauerfeuer)
 - [x] MEMORY (8 Paare, Bestwert = wenigste Züge)
 - [x] WHACK (30 s, Gold-Maulwurf +3, Bombe −2)
-- [x] Halle voll: Discokugel, 3 Flipper, 2 Basketball-Automaten, Fotoautomat (lädt ein echtes Foto herunter), Pflanzen, Neon-Figuren an der Decke, Zweit-Automaten
+- [x] Halle voll: Discokugel, 3 Flipper, 2 Basketball-Automaten, Fotoautomat (lädt ein echtes Foto herunter), Pflanzen, Zweit-Automaten
 - [x] Draußen: Ladenzeile gegenüber, Bowling, Parkplatz, Laternen, Bäume, Bänke, Zebrastreifen
 - [x] ??? Geheimautomat – Code-Eingabe schaltet den Party-Modus frei
 - [x] Hintergrundmusik: Jukebox mit 3 Chiptune-Songs (E = nächster Song / aus)
@@ -127,8 +139,9 @@ Dann im Browser `http://localhost:3000` bzw. `http://localhost:8000` öffnen.
 - [x] Handy-Steuerung: links ziehen = Joystick, rechts wischen = umsehen, Schild antippen = spielen; in Spielen Tippen = Leertaste, Wischen = Pfeiltaste
 - [x] Klamottenladen (für immer behalten), ARCADE PASS mit Status, Münz-Magnet, Admin-Menü
 - [x] Name NEON ALLEY, SUITS-Laden, Kleiderschrank (Taste I), weniger Münzen
-- [x] Halle „arcadiger“: Schwarzlicht-Teppich, Lauflichter um Schild + Tür, Neonröhren an der Decke, Pixel-Bilder (winkendes Alien), INSERT COIN / PRESS START / HI-SCORE (`buildArcadeVibe` in world.js)
-- [ ] Veröffentlichen über Cloudflare Pages
+- [x] Halle „arcadiger“: Schwarzlicht-Teppich, Lauflichter um Schild + Tür, Neonröhren an der Decke, INSERT COIN / PRESS START / HI-SCORE (`buildArcadeVibe` in world.js)
+- [x] Design 2.0 (Cyberpunk-Nacht), neue Automaten, Schau-Regal zum Ansehen vor dem Kauf, geheime Preise, 3D-Modelle statt flacher Bilder, Verkleben für mehr Tempo (Halle ca. 560 statt 1200 Zeichen-Aufträge), Sprinten entfernt
+- [x] Online auf GitHub Pages: https://phlipztv.github.io/Arcade/
 
 ## Veröffentlichen
 Cloudflare Pages (kostenlos): Ordner hochladen oder GitHub-Repo verbinden, kein Build-Befehl, Ausgabeordner = `/`.

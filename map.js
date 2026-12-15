@@ -70,7 +70,7 @@ export function createMap(world) {
     // Pizza-Ziel
     if (job) {
       const t = performance.now() / 300;
-      g.strokeStyle = '#ff8a00'; g.lineWidth = 3;
+      g.strokeStyle = '#ff7a1a'; g.lineWidth = 3;
       g.beginPath(); g.arc(X(job.x), Z(job.z), 8 + Math.sin(t) * 3, 0, Math.PI * 2); g.stroke();
       g.font = `14px sans-serif`;
       g.fillText('🍕', X(job.x), Z(job.z) - 16);
@@ -90,7 +90,7 @@ export function createMap(world) {
     g.textAlign = 'left';
     g.fillStyle = '#00e5ff'; g.fillText('▲ YOU', 10, H - 30);
     g.fillStyle = '#ffd23f'; g.fillText('● COINS', 10, H - 14);
-    if (job) { g.fillStyle = '#ff8a00'; g.fillText('◯ DELIVERY', 110, H - 14); }
+    if (job) { g.fillStyle = '#ff7a1a'; g.fillText('◯ DELIVERY', 110, H - 14); }
   }
 
   return { toggle, draw, isOpen: () => !el.classList.contains('hidden') };

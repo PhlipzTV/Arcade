@@ -11,9 +11,10 @@ import { NEON, basic, box, cyl, ball, group, canvasTex, neonText, neonSignTex, p
 import { SHOPS } from './shops.js';
 import { glowSprite } from './money.js';
 import { buildAvatar, dressAvatar } from './avatar.js';
+import { itemModel } from './items3d.js';
 
 const shade = (hex, f) => new THREE.Color(hex).multiplyScalar(f);
-const NIGHT = 'rgba(6,6,28,0.74)';     // dunkler Schleier über Hauswänden
+const NIGHT = 'rgba(6,6,28,0.35)';     // dunkler Schleier über Hauswänden
 const DOOR_W = 1.7;                    // Ladentür (Meter)
 const DOOR_H = 2.7;
 const SHOP_DEPTH = 9;
@@ -66,15 +67,21 @@ function shopFrontTex(shop) {
     const doorW = DOOR_W * PX;
     const sideW = (W - doorW) / 2 - 24;
     for (const x of [12, W / 2 + doorW / 2 + 12]) {
-      g.fillStyle = shop.trim;
+      g.fillStyle = '#0a0a10';
       g.fillRect(x - 6, gy - 6, sideW + 12, H - gy);
-      const grd = g.createLinearGradient(0, gy, 0, H);
-      grd.addColorStop(0, '#fff2cf');
-      grd.addColorStop(1, '#ffc766');
+      // Schaufenster: warmes Licht von innen, Regal-Silhouetten, Leuchtleiste oben
+      const wh = H - gy - 0.55 * PX;
+      const grd = g.createLinearGradient(0, gy, 0, gy + wh);
+      grd.addColorStop(0, '#5a4630');
+      grd.addColorStop(1, '#1e1610');
       g.fillStyle = grd;
-      g.fillRect(x, gy, sideW, H - gy - 0.55 * PX);
-      drawGoods(g, shop.goods, x, gy, sideW, H - gy - 0.55 * PX);
-      g.fillStyle = 'rgba(255,255,255,0.25)';
+      g.fillRect(x, gy, sideW, wh);
+      g.fillStyle = 'rgba(0,0,0,0.55)';
+      for (const f of [0.38, 0.7]) g.fillRect(x, gy + wh * f, sideW, 5);
+      for (let i = 0; i < 6; i++) g.fillRect(x + 8 + i * (sideW / 6), gy + wh * 0.38 - 18 - (i % 3) * 6, sideW / 10, 18 + (i % 3) * 6);
+      g.fillStyle = shop.sign;
+      g.fillRect(x, gy, sideW, 4);
+      g.fillStyle = 'rgba(255,255,255,0.07)';
       g.beginPath();
       g.moveTo(x + sideW * 0.15, gy); g.lineTo(x + sideW * 0.35, gy); g.lineTo(x + sideW * 0.1, H - 0.55 * PX); g.lineTo(x, H - 0.55 * PX);
       g.fill();
@@ -85,43 +92,12 @@ function shopFrontTex(shop) {
     g.fillRect(dx - 8, gy - 8, doorW + 16, H - gy + 8);
     g.clearRect(dx, gy, doorW, H - gy);
     // "OPEN" über der Tür
-    g.fillStyle = '#0d0820';
-    g.fillRect(W / 2 - 34, gy - 30, 68, 20);
-    g.font = 'bold 14px sans-serif';
+    g.font = '700 15px Rajdhani, sans-serif';
     g.textAlign = 'center';
     g.textBaseline = 'middle';
-    g.fillStyle = '#39ff14';
+    g.fillStyle = shop.sign;
     g.fillText('OPEN', W / 2, gy - 20);
   });
-}
-
-function drawGoods(g, kind, x, y, w, h) {
-  const n = Math.max(3, Math.floor(w / 46));
-  const base = y + h;
-  // Regalbrett
-  g.fillStyle = 'rgba(90,50,20,0.55)';
-  g.fillRect(x, base - h * 0.45, w, 5);
-  g.fillRect(x, base - 6, w, 6);
-  const cols = ['#ff2bd6', '#00e5ff', '#ffe600', '#39ff14', '#7c4dff', '#ff8a00', '#ff3b3b'];
-  for (let i = 0; i < n; i++) {
-    const cx = x + (i + 0.5) * (w / n);
-    const c = cols[(i * 3 + kind.length) % cols.length];
-    for (const by of [base - h * 0.45, base - 6]) {
-      g.fillStyle = c;
-      switch (kind) {
-        case 'toys':   g.beginPath(); g.arc(cx, by - 14, 12, 0, Math.PI * 2); g.fill(); g.fillRect(cx - 4, by - 30, 8, 8); break;
-        case 'books':  g.fillRect(cx - 14, by - 34, 9, 34); g.fillStyle = cols[(i + 2) % 7]; g.fillRect(cx - 3, by - 28, 9, 28); g.fillRect(cx + 8, by - 31, 7, 31); break;
-        case 'pizza':  g.fillStyle = '#f2b24a'; g.beginPath(); g.arc(cx, by - 16, 15, 0, Math.PI * 2); g.fill(); g.fillStyle = '#d8282a'; for (const [a, b] of [[-5, -20], [6, -14], [-3, -10]]) { g.beginPath(); g.arc(cx + a, by + b, 3, 0, Math.PI * 2); g.fill(); } break;
-        case 'diner':  g.fillStyle = '#d8282a'; g.fillRect(cx - 12, by - 8, 24, 8); g.fillStyle = '#c47a2c'; g.beginPath(); g.arc(cx, by - 10, 12, Math.PI, 0); g.fill(); break;
-        case 'records':g.fillStyle = '#111'; g.beginPath(); g.arc(cx, by - 18, 17, 0, Math.PI * 2); g.fill(); g.fillStyle = c; g.beginPath(); g.arc(cx, by - 18, 6, 0, Math.PI * 2); g.fill(); break;
-        case 'ice':    g.fillStyle = '#e2b071'; g.beginPath(); g.moveTo(cx - 9, by - 20); g.lineTo(cx + 9, by - 20); g.lineTo(cx, by); g.fill(); g.fillStyle = ['#ff9ec7', '#fff4d6', '#9be3ff'][i % 3]; g.beginPath(); g.arc(cx, by - 24, 10, 0, Math.PI * 2); g.fill(); break;
-        case 'clothes':g.fillStyle = '#888'; g.fillRect(cx - 1, by - 36, 2, 5); g.fillStyle = c; g.beginPath(); g.moveTo(cx - 8, by - 31); g.lineTo(cx + 8, by - 31); g.lineTo(cx + 16, by - 24); g.lineTo(cx + 11, by - 20); g.lineTo(cx + 10, by - 2); g.lineTo(cx - 10, by - 2); g.lineTo(cx - 11, by - 20); g.lineTo(cx - 16, by - 24); g.fill(); break;
-        case 'suits':  g.fillStyle = '#888'; g.fillRect(cx - 1, by - 38, 2, 5); g.fillStyle = ['#16161c', '#1c2a5a', '#f2f2f2', '#ff2bd6'][i % 4]; g.beginPath(); g.moveTo(cx - 9, by - 33); g.lineTo(cx + 9, by - 33); g.lineTo(cx + 13, by - 2); g.lineTo(cx - 13, by - 2); g.fill(); g.fillStyle = '#fff'; g.beginPath(); g.moveTo(cx - 4, by - 33); g.lineTo(cx + 4, by - 33); g.lineTo(cx, by - 20); g.fill(); g.fillStyle = '#d8282a'; g.fillRect(cx - 1, by - 31, 2, 10); break;
-        case 'gadgets':g.fillStyle = '#1a1a24'; g.fillRect(cx - 10, by - 34, 20, 32); g.fillStyle = c; g.fillRect(cx - 7, by - 30, 14, 22); g.fillStyle = '#fff'; g.fillRect(cx - 2, by - 6, 4, 2); break;
-        case 'donuts': g.fillStyle = '#e2a05a'; g.beginPath(); g.arc(cx, by - 14, 13, 0, Math.PI * 2); g.fill(); g.fillStyle = ['#ff9ec7', '#7a4a2a', '#fff'][i % 3]; g.beginPath(); g.arc(cx, by - 15, 11, 0, Math.PI * 2); g.fill(); g.fillStyle = '#fff2cf'; g.beginPath(); g.arc(cx, by - 14, 4, 0, Math.PI * 2); g.fill(); break;
-      }
-    }
-  }
 }
 
 // gestreifte Markise (nachts etwas dunkler)
@@ -138,13 +114,15 @@ function awningTex(a, b) {
   });
 }
 
-// Karo-Boden
+// Boden: große dunkle Fliesen mit feinen Fugen
 function floorTex([a, b]) {
   const t = canvasTex(128, 128, (g) => {
-    for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) {
+    for (let y = 0; y < 2; y++) for (let x = 0; x < 2; x++) {
       g.fillStyle = (x + y) % 2 ? a : b;
-      g.fillRect(x * 32, y * 32, 32, 32);
+      g.fillRect(x * 64, y * 64, 64, 64);
     }
+    g.fillStyle = 'rgba(255,255,255,0.06)';
+    for (const v of [0, 64]) { g.fillRect(v, 0, 2, 128); g.fillRect(0, v, 128, 2); }
   });
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   return t;
@@ -155,46 +133,38 @@ function wallpaperTex(shop) {
   return canvasTex(128, 128, (g, w, h) => {
     g.fillStyle = shop.wall;
     g.fillRect(0, 0, w, h);
-    g.fillStyle = 'rgba(255,255,255,0.35)';
-    for (let x = 0; x < w; x += 32) g.fillRect(x, 0, 12, h);
+    g.fillStyle = 'rgba(255,255,255,0.04)';
+    for (let x = 0; x < w; x += 64) g.fillRect(x, 0, 2, h);   // Wandpaneele
+    g.fillStyle = shop.sign;
+    g.globalAlpha = 0.5;
+    g.fillRect(0, 60, w, 2);                                  // feine Leuchtlinie
+    g.globalAlpha = 1;
     g.fillStyle = shop.trim;
-    g.fillRect(0, h - 18, w, 18);                  // Sockelleiste
+    g.fillRect(0, h - 14, w, 14);                             // Sockelleiste
   });
 }
 
 // Speisekarte an der Rückwand
 function menuTex(shop) {
   return canvasTex(512, 320, (g, w, h) => {
-    g.fillStyle = '#120a24';
+    g.fillStyle = '#0b0a12';
     g.fillRect(0, 0, w, h);
-    g.strokeStyle = shop.sign; g.lineWidth = 8;
+    g.strokeStyle = shop.sign; g.lineWidth = 4;
     g.shadowColor = shop.sign; g.shadowBlur = 20;
     g.strokeRect(10, 10, w - 20, h - 20);
     g.shadowBlur = 0;
     g.textAlign = 'center';
     neonText(g, shop.name, w / 2, 52, 30, shop.sign, 14);
-    g.font = '18px "Press Start 2P", monospace';
+    g.font = '700 28px Rajdhani, sans-serif';
     const list = shop.items.length > 5 ? [...shop.items.slice(0, 4), { name: `+${shop.items.length - 4} MORE...`, price: -1 }] : shop.items;
     list.forEach((it, i) => {
       const y = 110 + i * 46;
       if (it.price < 0) { g.textAlign = 'left'; g.fillStyle = '#9ad'; g.fillText(it.name, 30, y); return; }
       g.textAlign = 'left'; g.fillStyle = '#fff';
       g.fillText(it.name, 30, y);
-      g.textAlign = 'right'; g.fillStyle = it.price ? '#ffd23f' : '#39ff14';
-      g.fillText(it.price ? `${it.price}$` : 'FREE', w - 30, y);
+      g.textAlign = 'right'; g.fillStyle = it.price ? '#ffd23f' : '#2dffc4';
+      g.fillText(it.price ? `${it.price} C` : 'FREE', w - 30, y);
     });
-  });
-}
-
-// Regal-Front mit Waren
-function shelfTex(kind) {
-  return canvasTex(256, 200, (g, w, h) => {
-    g.fillStyle = '#3a2414'; g.fillRect(0, 0, w, h);
-    for (let r = 0; r < 3; r++) {
-      g.fillStyle = '#fff2cf';
-      g.fillRect(6, 6 + r * 64, w - 12, 58);
-      drawGoods(g, kind, 6, 6 + r * 64, w - 12, 58);
-    }
   });
 }
 
@@ -213,9 +183,10 @@ function shopkeeper(parent, cfg, z) {
   const person = buildAvatar(look);
   const outfit = {};
   if (cfg.hat === 'glasses') outfit.glasses = { look: 'shades', color: '#222222' };
-  else if (cfg.hat) outfit.hat = { look: cfg.hat, color: cfg.hat === 'cap' ? (cfg.shirt === '#ffffff' ? '#d8282a' : cfg.shirt) : cfg.hat === 'beanie' ? '#ff4fa3' : cfg.hat === 'headphones' ? '#7c4dff' : '#16161c' };
+  else if (cfg.hat) outfit.hat = { look: cfg.hat, color: cfg.hat === 'cap' ? (cfg.shirt === '#ffffff' ? '#d8282a' : cfg.shirt) : cfg.hat === 'beanie' ? '#ff4fa3' : cfg.hat === 'headphones' ? '#8a3dff' : '#16161c' };
   dressAvatar(person, outfit);
   person.position.set(0, 0, z);
+  person.userData.bakeable = true;          // Verkäufer bewegt sich nie → darf verklebt werden
   parent.add(person);
   return person;
 }
@@ -256,7 +227,7 @@ function buildShop(scene, solid, shop, x, front) {
   ceil.rotation.x = Math.PI / 2;
   ceil.position.y = CEIL;
   g.add(ceil);
-  for (const z of [-1.5, 1.5]) box(g, [w * 0.5, 0.04, 0.35], basic(0xfffbe8), [0, CEIL - 0.03, z]);   // Deckenlampen
+  for (const z of [-1.5, 1.5]) box(g, [w * 0.5, 0.04, 0.12], basic(0xfff1d6), [0, CEIL - 0.03, z]);   // Lichtleisten an der Decke
   // Boden
   const ft = floorTex(shop.floor);
   ft.repeat.set(w / 2, D / 2);
@@ -288,23 +259,39 @@ function buildShop(scene, solid, shop, x, front) {
 
   // --- innen ---
   // Regale an den Seiten
-  const shelfT = shelfTex(shop.goods);
+  // offene Regale mit echten 3D-Waren (gleiche Modelle wie im Schau-Regal)
+  const frameMat = basic(0x15141c);
+  const ledMat = basic(shop.sign);
+  const goods = shop.items.filter((it) => it.effect !== 'job');
   for (const s of [-1, 1]) {
     const sx = s * (w / 2 - t - 0.25);
-    const shelf = box(g, [0.5, 2.0, 3.4], basic(0x3a2414), [sx, 1.0, 0.9]);
-    solid(shelf);
-    plane(g, shelfT, 3.2, 1.9, [sx - s * 0.26, 1.0, 0.9], -s * Math.PI / 2);
+    const rack = group(g, sx, 0.9, -s * Math.PI / 2);      // Vorderseite zeigt in den Raum
+    box(rack, [3.4, 2.1, 0.04], frameMat, [0, 1.05, -0.23]);                 // Rückwand
+    for (const x of [-1.7, 1.7]) box(rack, [0.05, 2.1, 0.5], frameMat, [x, 1.05, 0]);
+    [0.35, 1.0, 1.65].forEach((y, row) => {
+      box(rack, [3.4, 0.04, 0.48], frameMat, [0, y, 0]);
+      box(rack, [3.3, 0.015, 0.015], ledMat, [0, y + 0.03, 0.23]);          // Lichtleiste
+      for (let i = 0; i < 4; i++) {
+        const it = goods[(i + row * 2 + (s > 0 ? 1 : 0)) % goods.length];
+        if (!it) continue;
+        const m = itemModel(it);
+        m.scale.setScalar(it.effect === 'wear' && it.slot === 'top' ? 0.9 : 1.35);
+        m.position.set(-1.25 + i * 0.83, y + 0.02, 0);
+        rack.add(m);
+      }
+    });
+    solid(rack);
   }
   // Theke
   const cz = -D / 2 + 2.3;
   const cw = Math.min(w - 2.4, 5);
   const counter = box(g, [cw, 1.05, 0.7], basic(shade(shop.trim, 0.9)), [0, 0.525, cz]);
   solid(counter);
-  box(g, [cw + 0.1, 0.06, 0.8], basic(0xf4efe6), [0, 1.08, cz]);
+  box(g, [cw + 0.1, 0.06, 0.8], basic(0x2a2733), [0, 1.08, cz]);
   box(g, [cw, 0.06, 0.02], basic(shop.sign), [0, 0.85, cz + 0.36]);
   // Kasse
   box(g, [0.4, 0.25, 0.3], basic(0x2a2a33), [cw / 2 - 0.5, 1.24, cz]);
-  box(g, [0.3, 0.12, 0.02], basic(0x39ff14), [cw / 2 - 0.5, 1.3, cz + 0.16]);
+  box(g, [0.3, 0.12, 0.02], basic(0x2dffc4), [cw / 2 - 0.5, 1.3, cz + 0.16]);
   shopkeeper(g, shop.keeper, -D / 2 + 1.65);
   // Speisekarte
   plane(g, menuTex(shop), 3.0, 1.875, [0, 2.35, -D / 2 + t + 0.01]);
@@ -313,7 +300,7 @@ function buildShop(scene, solid, shop, x, front) {
     for (const s of [-1, 1]) {
       const tx = s * (w / 2 - 1.9);
       const table = group(g, tx, -0.9);
-      cyl(table, 0.45, 0.45, 0.05, basic(0xf4efe6), [0, 0.75, 0], 16);
+      cyl(table, 0.45, 0.45, 0.05, basic(0x24222c), [0, 0.75, 0], 24);
       cyl(table, 0.05, 0.05, 0.75, basic(0x888888), [0, 0.37, 0], 8);
       for (const dz of [-0.6, 0.6]) cyl(table, 0.18, 0.18, 0.06, basic(shop.sign), [0, 0.48, dz], 12);
       solid(table);
@@ -373,7 +360,7 @@ function buildBowling(scene, solid, x, front) {
   const tex = canvasTex(13 * 48, 7.5 * 48, (c, W, H) => {
     c.fillStyle = wall; c.fillRect(0, 0, W, H);
     c.fillStyle = NIGHT; c.fillRect(0, 0, W, H);
-    c.fillStyle = '#ffe600';
+    c.fillStyle = '#ffc23d';
     c.beginPath();
     for (let i = 0; i <= 26; i++) c.lineTo(i * W / 26, (i % 2 ? 30 : 50));
     c.lineTo(W, 0); c.lineTo(0, 0); c.fill();
@@ -388,7 +375,7 @@ function buildBowling(scene, solid, x, front) {
     c.fillStyle = '#2a2238'; c.fillRect(W / 2 - 40, H - 140, 80, 140);
   });
   plane(g, tex, w, h, [0, h / 2, depth / 2 + 0.02]);
-  box(g, [w + 0.3, 0.35, depth + 0.3], basic(0xffe600), [0, h + 0.17, 0]);
+  box(g, [w + 0.3, 0.35, depth + 0.3], basic(0xffc23d), [0, h + 0.17, 0]);
   plane(g, neonSignTex('BOWLING', '#ff3b3b'), 8, 2, [0, h - 2.2, depth / 2 + 0.06]);
   const glow = glowSprite(0xff3b3b, 9, 0.3);
   glow.position.set(0, h - 2.2, depth / 2 + 0.5);
@@ -450,6 +437,7 @@ function buildHouse(scene, solid, x, z, color, number, open = false) {
     const doorMesh = box(g, [HOME_DOOR.w, HOME_DOOR.h, 0.08], basic(0x6b4422), [0, HOME_DOOR.h / 2, d / 2 - 0.1]);
     box(doorMesh, [0.08, 0.08, 0.06], basic(0xffd23f), [0.5, 0, 0.06]);
     doorMesh.updateWorldMatrix(true, true);
+    doorMesh.userData.dynamic = true;
     door = { mesh: doorMesh, box: new THREE.Box3().setFromObject(doorMesh) };
   }
   plane(g, front, w, h, [0, h / 2, d / 2 + 0.02]);
@@ -457,7 +445,7 @@ function buildHouse(scene, solid, x, z, color, number, open = false) {
   roof.rotation.y = Math.PI / 4;
   roof.position.y = h + 1.3;
   g.add(roof);
-  plane(g, neonSignTex(String(number), '#ffe600', 256, 128, 80), 0.8, 0.4, [1.2, 2.75, d / 2 + 0.05]);
+  plane(g, neonSignTex(String(number), '#ffc23d', 256, 128, 80), 0.8, 0.4, [1.2, 2.75, d / 2 + 0.05]);
   const lampS = glowSprite(0xffd27a, 1.6, 0.8);
   lampS.position.set(-1.2, 2.6, d / 2 + 0.2);
   g.add(lampS);

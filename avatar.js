@@ -18,7 +18,7 @@ export const PLAYER_LOOK = { skin: '#e0ac80', hair: 'short', hairColor: '#3b2416
 const mats = new Map();
 const mat = (c) => {
   const key = String(c);
-  if (!mats.has(key)) mats.set(key, new THREE.MeshBasicMaterial({ color: c }));
+  if (!mats.has(key)) mats.set(key, new THREE.MeshLambertMaterial({ color: c }));   // echtes Licht → wirkt plastisch
   return mats.get(key);
 };
 const piece = (outfit, slot) => {
@@ -86,11 +86,11 @@ export function dressAvatar(root, outfit) {
     mesh(knee, cyl(0.062, 0.05, 0.42), pants, 0, -0.21);
     const sc = shoes ? shoes.color : L.shoe;
     mesh(knee, bx(0.105, 0.07, 0.24), sc, 0, -0.445, 0.045);
-    if (shoes?.look === 'sneakers') mesh(knee, bx(0.11, 0.022, 0.245), '#ff2bd6', 0, -0.47, 0.045);
+    if (shoes?.look === 'sneakers') mesh(knee, bx(0.11, 0.022, 0.245), '#ff2d95', 0, -0.47, 0.045);
     if (shoes?.look === 'loafers') mesh(knee, bx(0.06, 0.015, 0.03), '#ffd23f', 0, -0.41, 0.14);
     if (shoes?.look === 'skates') {
       for (const z of [-0.04, 0.13]) {
-        const w = mesh(knee, cyl(0.03, 0.03, 0.04, 8), '#ffe600', 0, -0.5, z);
+        const w = mesh(knee, cyl(0.03, 0.03, 0.04, 8), '#ffc23d', 0, -0.5, z);
         w.rotation.z = Math.PI / 2;
       }
     }
@@ -260,9 +260,9 @@ export function drawAvatar(g, x, y, s, outfit, look = PLAYER_LOOK) {
     poly(pants, [[sx * 2, -108], [sx * 19, -108], [sx * 16, -10], [sx * 5, -10]]);
     const sc = shoes ? shoes.color : look.shoe;
     poly(sc, [[sx * 3, -11], [sx * 17, -11], [sx * 19 + (sx > 0 ? 6 : -6), -1], [sx * 3, -1]]);
-    if (shoes?.look === 'sneakers') rect('#ff2bd6', sx > 0 ? 3 : -25, -3, 22, 3);
+    if (shoes?.look === 'sneakers') rect('#ff2d95', sx > 0 ? 3 : -25, -3, 22, 3);
     if (shoes?.look === 'loafers') rect('#ffd23f', sx > 0 ? 8 : -14, -10, 6, 3);
-    if (shoes?.look === 'skates') for (const wx of [6, 20]) circle('#ffe600', sx * wx, 2, 3.5);
+    if (shoes?.look === 'skates') for (const wx of [6, 20]) circle('#ffc23d', sx * wx, 2, 3.5);
   }
   // Becken
   rect(pants, -19, -118, 38, 14);

@@ -6,6 +6,7 @@ import {
   FONT, NEON, std, basic, glassMat, box, cyl, ball, group, canvasTex, neonText, neonSignTex, boardTex, row, plane, buildCar,
 } from './build.js';
 import { buildTown } from './town.js';
+import { itemModel } from './items3d.js';
 import { createCoins, createBeacon, glowSprite } from './money.js';
 
 export { FONT, NEON };
@@ -22,12 +23,22 @@ const STREET_Z = FACADE + 14;                  // Mitte der Straße
 
 // Gewinne an der Preis-Theke (Preis in Tickets) – auch für main.js
 export const PRIZES = [
-  { name: 'SUPER TEDDY', price: 500 },
-  { name: 'ROBOT', price: 200 },
-  { name: 'BOUNCY BALL', price: 80 },
-  { name: 'ROCKET', price: 40 },
-  { name: 'CANDY', price: 10 },
+  { id: 'keychain', name: 'NEON KEYCHAIN', price: 10, desc: 'Kleiner Leuchtanhänger für den Schlüsselbund.' },
+  { id: 'dice', name: 'CHROME DICE', price: 40, desc: 'Zwei schwere Würfel aus Chrom.' },
+  { id: 'figure', name: 'CYBER FIGURE', price: 80, desc: 'Sammelfigur mit leuchtendem Visier.' },
+  { id: 'handheld', name: 'RETRO HANDHELD', price: 200, desc: 'Die Konsole für die Hosentasche.' },
+  { id: 'katana', name: 'NEON KATANA', price: 500, desc: 'Der Hauptpreis. Leuchtet. Schneidet nichts.' },
 ];
+// Geheime Preise: erst sichtbar, wenn man etwas Besonderes geschafft hat (check bekommt den Spielstand)
+export const SECRET_PRIZES = [
+  { id: 'token', name: 'GOLDEN TOKEN', price: 100, desc: 'Für alle, die den Code kennen.', hint: 'Finde den geheimen Party-Code.', check: (s) => s.party },
+  { id: 'holo', name: 'HOLO CARD', price: 150, desc: 'Schimmert in allen Farben.', hint: 'Komm 5 Tage am Stück vorbei.', check: (s) => s.streak >= 5 },
+  { id: 'jacket', name: 'COURIER JACKET', price: 150, desc: 'Nur für die schnellsten Pizza-Kuriere.', hint: 'Liefere 10 Pizzas aus.', check: (s) => s.pizzas >= 10 },
+  { id: 'trophy', name: 'BOWLING TROPHY', price: 200, desc: 'Für 80+ Punkte auf der Bahn.', hint: 'Schaffe 80 Punkte beim Bowling.', check: (s) => s.bowling >= 80 },
+  { id: 'diamond', name: 'NEON DIAMOND', price: 400, desc: 'Der seltenste Preis der Stadt.', hint: 'Verdiene insgesamt 500 Münzen.', check: (s) => s.earned >= 500 },
+];
+// alte Spielstände: frühere Preisnamen → neue
+export const OLD_PRIZE_NAMES = { 'SUPER TEDDY': 'NEON KATANA', ROBOT: 'RETRO HANDHELD', 'BOUNCY BALL': 'CYBER FIGURE', ROCKET: 'CHROME DICE', CANDY: 'NEON KEYCHAIN' };
 
 // Tanzfläche (Mitte vorne) und Jukebox daneben
 const DANCE = { x: 0, z: 3.7, n: 5, tile: 0.8 };
@@ -105,7 +116,6 @@ export function buildWorld(scene, renderer) {
   const pinballs = buildPinballs(scene, solid);
   const hoops = buildHoops(scene, solid);
   const booth = buildPhotoBooth(scene, solid);
-  const ceiling = buildCeilingDecor(scene);
   const vibe = buildArcadeVibe(scene);
   // Pflanzen und Mülleimer
   for (const [x, z, s] of [[-2.6, FRONT - 0.6, 1], [2.6, FRONT - 0.6, 1], [-HALL.w / 2 + 0.6, FRONT - 0.6, 1.2], [HALL.w / 2 - 0.6, FRONT - 0.6, 1.2], [-HALL.w / 2 + 0.6, -HALL.d / 2 + 4.6, 1.1]]) {
@@ -127,17 +137,17 @@ export function buildWorld(scene, renderer) {
   const R = -HALL.w / 2;
   const spots = [
     { id: 'bell', x: R + 2.4, z: FRONT - 4, nx: 1, nz: 0, label: 'Klingeln', color: '#00e5ff' },
-    { id: 'snack', x: R + 0.45, z: FRONT - 8.6, nx: 1, nz: 0, label: 'Snack ziehen', color: '#ff8a00' },
+    { id: 'snack', x: R + 0.45, z: FRONT - 8.6, nx: 1, nz: 0, label: 'Snack ziehen', color: '#ff7a1a' },
     { id: 'drink', x: R + 0.45, z: FRONT - 7.4, nx: 1, nz: 0, label: 'Getränk ziehen', color: '#00e5ff' },
-    { id: 'kiosk', x: 4.5, z: FRONT - 3.5, nx: -1, nz: 0, label: 'Tickets zählen', color: '#ff8a00' },
-    { id: 'prizes', x: -R - 2.4, z: FRONT - 5, nx: -1, nz: 0, label: 'Tickets eintauschen', color: '#ff2bd6', reach: 3 },
-    { id: 'claw', ...xz(islandSpot(0)), nx: 0, nz: 1, label: 'CLAW spielen', color: '#ff2bd6' },
+    { id: 'kiosk', x: 4.5, z: FRONT - 3.5, nx: -1, nz: 0, label: 'Tickets zählen', color: '#ff7a1a' },
+    { id: 'prizes', x: -R - 2.4, z: FRONT - 5, nx: -1, nz: 0, label: 'Tickets eintauschen', color: '#ff2d95', reach: 3 },
+    { id: 'claw', ...xz(islandSpot(0)), nx: 0, nz: 1, label: 'CLAW spielen', color: '#ff2d95' },
     { id: 'hockey', x: 5.5, z: -6.5, label: 'AIR HOCKEY spielen', color: '#00e5ff' },
-    { id: 'jukebox', x: JUKEBOX.x, z: JUKEBOX.z, nx: -1, nz: 0, label: 'Musik wechseln', color: '#ffe600' },
+    { id: 'jukebox', x: JUKEBOX.x, z: JUKEBOX.z, nx: -1, nz: 0, label: 'Musik wechseln', color: '#ffc23d' },
     ...PINBALLS.map((p, i) => ({ id: 'pinball', index: i, x: PIN_X - 0.7, z: p.z, nx: -1, nz: 0, label: `${p.title} Flipper spielen`, color: p.color })),
-    ...HOOPS.map((h, i) => ({ id: 'hoops', index: i, x: h.x, z: HOOP_Z + 1.3, nx: 0, nz: 1, label: 'Korb werfen', color: i ? '#00e5ff' : '#ff8a00' })),
-    { id: 'photo', x: BOOTH.x + 0.7, z: BOOTH.z, nx: 1, nz: 0, label: 'Foto machen', color: '#ff2bd6' },
-    { id: 'sofa', x: -HALL.w / 2 + 1.45, z: FRONT - 12, nx: 1, nz: 0, label: 'Unter den Kissen suchen', color: '#7c4dff', reach: 2 },
+    ...HOOPS.map((h, i) => ({ id: 'hoops', index: i, x: h.x, z: HOOP_Z + 1.3, nx: 0, nz: 1, label: 'Korb werfen', color: i ? '#00e5ff' : '#ff7a1a' })),
+    { id: 'photo', x: BOOTH.x + 0.7, z: BOOTH.z, nx: 1, nz: 0, label: 'Foto machen', color: '#ff2d95' },
+    { id: 'sofa', x: -HALL.w / 2 + 1.45, z: FRONT - 12, nx: 1, nz: 0, label: 'Unter den Kissen suchen', color: '#8a3dff', reach: 2 },
     ...town.spots,
     ...home.spots,
   ];
@@ -182,7 +192,6 @@ export function buildWorld(scene, renderer) {
     cars.update(dt);
     beacon.update(t);
     disco.update(t, dt, state);
-    ceiling.update(t);
     vibe.update(t, state.party);
     // Flipper-Lichter
     for (const p of pinballs) {
@@ -228,7 +237,7 @@ export function buildWorld(scene, renderer) {
 
   // Karte: Halle + Gebäude der Stadt
   const map = {
-    buildings: [{ name: 'NEON ALLEY', x: 0, z: 0, w: HALL.w + 2 * HALL.wall, d: HALL.d + 2 * HALL.wall, color: '#ff2bd6' }, ...town.buildings],
+    buildings: [{ name: 'NEON ALLEY', x: 0, z: 0, w: HALL.w + 2 * HALL.wall, d: HALL.d + 2 * HALL.wall, color: '#ff2d95' }, ...town.buildings],
     streetZ: STREET_Z,
   };
   return { colliders, pulse, spots, update, fame, insideHall, fx, map, targets: town.targets, mannequins: town.mannequins, homeDoor: home.door };
@@ -247,6 +256,12 @@ export function insideHall(pos) {
 function buildOutside(scene, aniso) {
   scene.background = new THREE.Color(SKY);
   scene.fog = new THREE.Fog(SKY, 30, 150);
+  // Himmelslicht (oben bläulich, unten dunkel) + Mondlicht: gibt Figuren und Automaten Form.
+  // Kostet kaum etwas – die Wände/Häuser sind sowieso "gebacken" (bake.js).
+  scene.add(new THREE.HemisphereLight(0x9fb0ff, 0x1a0f24, 1.3));
+  const moonLight = new THREE.DirectionalLight(0xc8d4ff, 1.1);
+  moonLight.position.set(-0.4, 1, 0.6);
+  scene.add(moonLight);
 
   // Sterne (feste Punkte am Himmel, ohne Nebel)
   const starPos = [];
@@ -338,9 +353,9 @@ function buildHall(scene, aniso, pulse, solid) {
   const floor = new THREE.Mesh(
     new THREE.PlaneGeometry(w, d),
     (() => {
-      // Schwarzlicht-Teppich: die bunten Muster leuchten von selbst
+      // dunkler Teppich, das Muster schimmert leicht
       const tex = carpetTexture(aniso);
-      return new THREE.MeshStandardMaterial({ map: tex, emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: 0.45, roughness: 0.95 });
+      return new THREE.MeshStandardMaterial({ map: tex, emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: 0.6, roughness: 0.95 });
     })(),
   );
   floor.rotation.x = -Math.PI / 2;
@@ -400,7 +415,7 @@ function buildHall(scene, aniso, pulse, solid) {
   scene.userData.openSign = plane(scene, neonSignTex('OPEN', '#ff3b3b', 512, 256, 90), 1.6, 0.8, [3.4, 2.2, fz + 0.01]).material;
 
   // Schild innen an der Rückwand
-  const inSign = plane(scene, neonSignTex('NEON ALLEY', '#ff2bd6', 1024, 256, 92), 10, 2.5, [0, h - 1.6, -d / 2 + 0.05]);
+  const inSign = plane(scene, neonSignTex('NEON ALLEY', '#ff2d95', 1024, 256, 92), 10, 2.5, [0, h - 1.6, -d / 2 + 0.05]);
   pulse.push(inSign.material);
 
   // Neon-Rahmen an der Decke über der Doppelreihe
@@ -411,7 +426,7 @@ function buildHall(scene, aniso, pulse, solid) {
   box(scene, [0.06, 0.06, 3.2], basic(NEON.pink), [3, yC, -1.5]);
 
   // Licht
-  scene.add(new THREE.AmbientLight(0x6a5acd, 0.55));
+  scene.add(new THREE.AmbientLight(0x6a5acd, 0.25));
   const lights = [
     [-5.5, -7, NEON.pink], [5.5, -7, NEON.cyan],
     [-5, 3, NEON.cyan], [5, 3, NEON.pink],
@@ -429,36 +444,35 @@ function buildHall(scene, aniso, pulse, solid) {
 }
 
 function carpetTexture(aniso) {
+  // dunkler Teppich mit feinem Sechseck-Muster – nur ein Hauch Farbe
   const tex = canvasTex(512, 512, (g) => {
-    g.fillStyle = '#120a24';
+    g.fillStyle = '#0b0912';
     g.fillRect(0, 0, 512, 512);
-    const cols = ['#ff2bd6', '#00e5ff', '#ffe600', '#39ff14', '#7c4dff'];
-    g.lineWidth = 3;
-    // kleine Sternchen
-    for (let i = 0; i < 160; i++) {
-      g.fillStyle = cols[i % cols.length];
-      g.fillRect(Math.random() * 512, Math.random() * 512, 3, 3);
+    // feines Rauschen (Teppich-Fasern)
+    for (let i = 0; i < 4000; i++) {
+      g.fillStyle = `rgba(255,255,255,${Math.random() * 0.03})`;
+      g.fillRect(Math.random() * 512, Math.random() * 512, 2, 2);
     }
-    for (let i = 0; i < 200; i++) {
-      const x = Math.random() * 512;
-      const y = Math.random() * 512;
-      const s = 8 + Math.random() * 18;
-      g.strokeStyle = cols[i % cols.length];
-      g.beginPath();
-      const kind = i % 3;
-      if (kind === 0) {
-        g.arc(x, y, s / 2, 0, Math.PI * 2);
-      } else if (kind === 1) {
-        g.moveTo(x, y - s / 2); g.lineTo(x + s / 2, y + s / 2); g.lineTo(x - s / 2, y + s / 2); g.closePath();
-      } else {
-        g.moveTo(x - s / 2, y); g.lineTo(x - s / 4, y - s / 3); g.lineTo(x, y);
-        g.lineTo(x + s / 4, y - s / 3); g.lineTo(x + s / 2, y);
+    const r = 32, hx = r * Math.sqrt(3);
+    g.lineWidth = 2;
+    for (let row = -1; row < 12; row++) {
+      for (let col = -1; col < 10; col++) {
+        const cx = col * hx + (row % 2 ? hx / 2 : 0);
+        const cy = row * r * 1.5;
+        g.strokeStyle = (row * 7 + col * 3) % 11 === 0 ? 'rgba(255,45,149,0.55)' : (row + col) % 9 === 0 ? 'rgba(0,225,255,0.45)' : 'rgba(138,61,255,0.16)';
+        g.beginPath();
+        for (let k = 0; k < 6; k++) {
+          const a = Math.PI / 6 + k * Math.PI / 3;
+          const x = cx + Math.cos(a) * r, y = cy + Math.sin(a) * r;
+          if (k) g.lineTo(x, y); else g.moveTo(x, y);
+        }
+        g.closePath();
+        g.stroke();
       }
-      g.stroke();
     }
   });
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(HALL.w / 4, HALL.d / 4);
+  tex.repeat.set(HALL.w / 5, HALL.d / 5);
   tex.anisotropy = aniso;
   return tex;
 }
@@ -469,8 +483,8 @@ function facadeSignTex() {
     // "NEON ALLEY" – NEON pink, ALLEY türkis, darüber klein "welcome to"
     const size = 96;
     const x = (1024 - 10 * size) / 2;
-    neonText(g, 'welcome to', x + 8, 52, 34, '#ffe600', 22);
-    neonText(g, 'NEON', x, 170, size, '#ff2bd6', 40);
+    neonText(g, 'welcome to', x + 8, 52, 34, '#ffc23d', 22);
+    neonText(g, 'NEON', x, 170, size, '#ff2d95', 40);
     neonText(g, 'ALLEY', x + 5 * size, 170, size, '#00e5ff', 40);
   });
 }
@@ -503,107 +517,73 @@ function buildReception(scene, solid) {
 
   // An der Wand dahinter: WELCOME + Preistafel
   onWall(scene, 'left', neonSignTex('WELCOME', '#00e5ff'), 5, 1.25, z, 4.6);
-  onWall(scene, 'left', boardTex(768, 512, '#ffe600', [
-    ['PRICE LIST', 40, '#ffe600', 80],
-    [row('ALL GAMES', 'FREE!'), 26, '#fff', 180],
-    [row('WIN', 'TICKETS'), 26, '#fff', 240],
-    [row('TRADE THEM', 'PRIZES'), 26, '#fff', 300],
-    [row('PARTY', '???'), 26, '#fff', 360],
-    ['HAVE FUN!', 22, '#ff2bd6', 440],
+  onWall(scene, 'left', boardTex(768, 512, '#ffc23d', [
+    ['PRICE LIST', 40, '#ffc23d', 80],
+    [row('GAMES', '1-2 COINS'), 24, '#fff', 180],
+    [row('WIN', 'TICKETS'), 24, '#fff', 240],
+    [row('TRADE THEM', 'PRIZES'), 24, '#fff', 300],
+    [row('SECRETS', '???'), 24, '#fff', 360],
+    ['GOOD LUCK', 20, '#ff2d95', 440],
   ]), 3.6, 2.4, z, 2.6);
 }
 
 // ======================================================================
 //  Preis-Theke (vorne rechts) mit Regal voller Gewinne
 // ======================================================================
-const PRIZE_COLORS = [NEON.pink, NEON.cyan, NEON.yellow, NEON.green, NEON.purple, NEON.orange];
-
-function teddy(color) {
-  const g = new THREE.Group();
-  const m = std(color, { roughness: 0.95 });
-  ball(g, 0.15, m, [0, 0.15, 0]);
-  ball(g, 0.11, m, [0, 0.36, 0]);
-  ball(g, 0.045, m, [-0.08, 0.45, 0]);
-  ball(g, 0.045, m, [0.08, 0.45, 0]);
-  ball(g, 0.04, std(0xffffff), [0, 0.34, 0.1]);
-  return g;
-}
-function robot(color) {
-  const g = new THREE.Group();
-  const m = std(color, { metalness: 0.4, roughness: 0.4 });
-  box(g, [0.2, 0.22, 0.16], m, [0, 0.11, 0]);
-  box(g, [0.15, 0.12, 0.13], m, [0, 0.29, 0]);
-  for (const x of [-0.035, 0.035]) box(g, [0.03, 0.03, 0.01], basic(0xffffff), [x, 0.3, 0.07]);
-  cyl(g, 0.008, 0.008, 0.08, std(0x999999), [0, 0.39, 0]);
-  ball(g, 0.02, basic(NEON.red), [0, 0.44, 0]);
-  return g;
-}
-function bouncy(color) {
-  const g = new THREE.Group();
-  ball(g, 0.13, std(color, { roughness: 0.3 }), [0, 0.13, 0]);
-  return g;
-}
-function rocket(color) {
-  const g = new THREE.Group();
-  cyl(g, 0.07, 0.07, 0.22, std(0xeeeeee), [0, 0.11, 0]);
-  cyl(g, 0.001, 0.07, 0.14, std(color), [0, 0.29, 0]);
-  for (const a of [0, 2.1, 4.2]) {
-    const fin = box(g, [0.02, 0.09, 0.1], std(color), [Math.sin(a) * 0.07, 0.04, Math.cos(a) * 0.07]);
-    fin.rotation.y = a;
-  }
-  return g;
-}
-const PRIZE_KINDS = [teddy, robot, bouncy, rocket];
-
 function buildPrizeCorner(scene, solid) {
   const z = FRONT - 5;
   const g = group(scene, HALL.w / 2 - 2.4, z);
-  box(g, [0.8, 0.85, 6], std(0x241a38), [0, 0.425, 0]);
+  box(g, [0.8, 0.85, 6], std(0x15121e), [0, 0.425, 0]);
   box(g, [0.8, 0.4, 6], glassMat(), [0, 1.05, 0]);
-  box(g, [0.9, 0.04, 6.1], std(0xe9e4f5, { roughness: 0.25 }), [0, 1.27, 0]);
-  box(g, [0.02, 0.05, 6], basic(NEON.yellow), [-0.41, 0.78, 0]);
-  box(g, [0.02, 0.05, 6], basic(NEON.pink), [-0.41, 0.12, 0]);
-  // Süßigkeiten in der Glasvitrine
-  for (let i = 0; i < 18; i++) {
-    const c = PRIZE_COLORS[i % PRIZE_COLORS.length];
-    ball(g, 0.06, std(c, { roughness: 0.3 }), [i % 2 ? -0.15 : 0.15, 0.92, -2.7 + i * 0.32]);
-  }
+  box(g, [0.9, 0.04, 6.1], std(0x2a2733, { roughness: 0.25, metalness: 0.4 }), [0, 1.27, 0]);
+  box(g, [0.02, 0.03, 6], basic(NEON.pink), [-0.41, 0.78, 0]);
+  box(g, [0.02, 0.03, 6], basic(NEON.cyan), [-0.41, 0.12, 0]);
+  // kleine Preise in der Glasvitrine
+  PRIZES.slice(0, 3).forEach((p, i) => {
+    for (let k = 0; k < 2; k++) {
+      const m = itemModel(p);
+      m.position.set(k ? 0.15 : -0.15, 0.87, -2.2 + i * 2.1 + k * 0.5);
+      m.rotation.y = -Math.PI / 2;
+      g.add(m);
+    }
+  });
   solid(g);
 
-  // Regal an der Wand
+  // Regal an der Wand: dunkles Metall, jedes Fach mit Lichtleiste
   const shelf = group(scene, HALL.w / 2 - 0.3, z);
-  const wood = std(0xe9e4f5, { roughness: 0.4 });
-  for (const y of [0.7, 1.45, 2.2]) box(shelf, [0.55, 0.05, 6], wood, [0, y, 0]);
-  for (const sz of [-3, 3]) box(shelf, [0.55, 2.25, 0.05], wood, [0, 1.12, sz]);
-  let n = 0;
-  for (const y of [0.725, 1.475]) {
-    for (let i = 0; i < 7; i++, n++) {
-      const p = PRIZE_KINDS[n % PRIZE_KINDS.length](PRIZE_COLORS[(n * 5) % PRIZE_COLORS.length]);
-      p.position.set(0, y, -2.55 + i * 0.85);
-      p.rotation.y = -Math.PI / 2;
-      shelf.add(p);
-    }
+  const metal = std(0x1c1a24, { roughness: 0.35, metalness: 0.6 });
+  for (const y of [0.7, 1.45, 2.2]) {
+    box(shelf, [0.55, 0.05, 6], metal, [0, y, 0]);
+    box(shelf, [0.02, 0.02, 6], basic(NEON.cyan), [-0.27, y + 0.03, 0]);
   }
-  // oberstes Brett: der große Super-Teddy und zwei Roboter
-  const big = teddy(NEON.pink);
-  big.scale.setScalar(2.3);
-  big.position.set(0, 2.225, 0);
-  big.rotation.y = -Math.PI / 2;
-  shelf.add(big);
-  for (const sz of [-1.8, 1.8]) {
-    const r = robot(NEON.cyan);
-    r.scale.setScalar(1.6);
-    r.position.set(0, 2.225, sz);
-    r.rotation.y = -Math.PI / 2;
-    shelf.add(r);
+  for (const sz of [-3, 3]) box(shelf, [0.55, 2.25, 0.05], metal, [0, 1.12, sz]);
+  const put = (p, y, sz, scale = 1.4) => {
+    const m = itemModel(p);
+    m.scale.setScalar(scale);
+    m.position.set(0, y, sz);
+    m.rotation.y = -Math.PI / 2;
+    shelf.add(m);
+  };
+  [0, 1, 2, 3, 2, 1, 0].forEach((k, i) => put(PRIZES[k], 0.725, -2.55 + i * 0.85));
+  [1, 3, 2, 3, 1].forEach((k, i) => put(PRIZES[k], 1.475, -2.4 + i * 1.2));
+  put(PRIZES[4], 2.225, 0, 2);                                       // Hauptpreis oben in der Mitte
+  for (const sz of [-1.9, 1.9]) {                                    // geheime Preise: nur Umrisse
+    const m = itemModel(SECRET_PRIZES[sz < 0 ? 0 : 4]);
+    m.traverse((o) => { if (o.isMesh) o.material = basic(0x050408); });
+    m.scale.setScalar(1.6);
+    m.position.set(0, 2.225, sz);
+    m.rotation.y = -Math.PI / 2;
+    shelf.add(m);
   }
+  plane(scene, neonSignTex('???', '#8a3dff', 512, 256, 110), 0.8, 0.4, [HALL.w / 2 - 0.58, 2.95, z - 1.9], -Math.PI / 2);
+  plane(scene, neonSignTex('???', '#8a3dff', 512, 256, 110), 0.8, 0.4, [HALL.w / 2 - 0.58, 2.95, z + 1.9], -Math.PI / 2);
   solid(shelf);
 
   // Preisliste darüber
-  onWall(scene, 'right', boardTex(1024, 420, '#ff2bd6', [
-    ['PRIZES', 56, '#ff2bd6', 72],
-    ...PRIZES.map((p, i) => [row(p.name, String(p.price), 22), 26, '#fff', 150 + i * 46]),
-    ['TRADE YOUR TICKETS!', 20, '#ffe600', 384],
+  onWall(scene, 'right', boardTex(1024, 420, '#ff2d95', [
+    ['PRIZES', 40, '#ff2d95', 70],
+    ...[...PRIZES].reverse().map((p, i) => [row(p.name, p.price + ' TICKETS'), 22, '#fff', 140 + i * 46]),
+    ['+ SECRET PRIZES ???', 18, '#8a3dff', 384],
   ]), 4.9, 2.0, z, 4.35);
 }
 
@@ -621,7 +601,7 @@ function buildTicketKiosk(scene, solid) {
     c.fillStyle = '#1a0d00';
     c.fillRect(0, 0, w, h);
     c.textAlign = 'center';
-    neonText(c, 'TICKETS', w / 2, h / 2 + 4, 64, '#ff8a00', 24);
+    neonText(c, 'TICKETS', w / 2, h / 2 + 4, 64, '#ff7a1a', 24);
   });
   const topMats = Array(6).fill(body);
   topMats[4] = new THREE.MeshBasicMaterial({ map: topTex });
@@ -686,7 +666,7 @@ function buildClaw(scene, solid, x, z, rot) {
     c.fillStyle = '#16001a';
     c.fillRect(0, 0, w, h);
     c.textAlign = 'center';
-    neonText(c, 'CLAW', w / 2, h / 2 + 4, 64, '#ff2bd6', 24);
+    neonText(c, 'CLAW', w / 2, h / 2 + 4, 64, '#ff2d95', 24);
   });
   const topMats = Array(6).fill(body);
   topMats[4] = new THREE.MeshBasicMaterial({ map: topTex });
@@ -694,14 +674,13 @@ function buildClaw(scene, solid, x, z, rot) {
   top.position.y = 2.175;
   g.add(top);
 
-  // Plüschbälle im Kasten
-  for (let i = 0; i < 16; i++) {
-    const c = PRIZE_COLORS[i % PRIZE_COLORS.length];
-    ball(g, 0.1, std(c, { roughness: 0.9 }), [
-      -0.4 + (i % 4) * 0.27 + (Math.random() - 0.5) * 0.06,
-      0.99 + Math.floor(i / 8) * 0.12,
-      -0.33 + ((i >> 2) % 2) * 0.33 + (i >= 8 ? 0.16 : 0),
-    ]);
+  // kleine Preise im Kasten (Figuren, Würfel, Anhänger)
+  for (let i = 0; i < 12; i++) {
+    const m = itemModel(PRIZES[i % 3]);
+    m.scale.setScalar(0.8);
+    m.position.set(-0.38 + (i % 4) * 0.25, 0.95, -0.3 + Math.floor(i / 4) * 0.28);
+    m.rotation.set((i % 3) * 0.3, i * 1.3, (i % 2) * 0.4);
+    g.add(m);
   }
   // Greifarm
   const metal = std(0xcccccc, { metalness: 0.8, roughness: 0.25 });
@@ -772,9 +751,9 @@ function buildLounge(scene, solid) {
   rug.position.set(-HALL.w / 2 + 1.8, 0.01, z);
   scene.add(rug);
 
-  onWall(scene, 'left', neonSignTex('CHILL ZONE', '#7c4dff', 1024, 256, 80), 4, 1, z, 3.3);
+  onWall(scene, 'left', neonSignTex('CHILL ZONE', '#8a3dff', 1024, 256, 80), 4, 1, z, 3.3);
 
-  vending(scene, solid, FRONT - 8.6, 'SNACKS', '#ff8a00', 'snack');
+  vending(scene, solid, FRONT - 8.6, 'SNACKS', '#ff7a1a', 'snack');
   vending(scene, solid, FRONT - 7.4, 'DRINKS', '#00e5ff', 'drink');
 }
 
@@ -793,7 +772,7 @@ function vending(scene, solid, z, title, color, kind) {
     // Glasfach mit Waren
     c.fillStyle = '#0d0a1a';
     c.fillRect(14, 78, 228, 330);
-    const cols = ['#ff2bd6', '#00e5ff', '#ffe600', '#39ff14', '#ff8a00', '#7c4dff', '#ff3b3b'];
+    const cols = ['#ff2d95', '#00e5ff', '#ffc23d', '#2dffc4', '#ff7a1a', '#8a3dff', '#ff3b3b'];
     for (let r = 0; r < 5; r++) {
       for (let k = 0; k < 4; k++) {
         c.fillStyle = cols[(r * 3 + k) % cols.length];
@@ -855,62 +834,16 @@ function buildSecretCorner(scene) {
 // ======================================================================
 //  Wand-Deko: Leuchtschilder und Poster
 // ======================================================================
-function posterTex(title, color, drawArt) {
-  return canvasTex(300, 440, (g, w, h) => {
-    g.fillStyle = '#0d0820';
-    g.fillRect(0, 0, w, h);
-    g.strokeStyle = color;
-    g.lineWidth = 6;
-    g.strokeRect(10, 10, w - 20, h - 20);
-    drawArt(g, w, h);
-    g.textAlign = 'center';
-    neonText(g, title, w / 2, h - 60, 22, color, 14);
-  });
-}
-
 function buildWallDecor(scene) {
-  onWall(scene, 'right', neonSignTex('GAME ON', '#39ff14'), 4.6, 1.15, 0.5, 4.75);
-  onWall(scene, 'right', neonSignTex('AIR HOCKEY', '#00e5ff', 1024, 256, 80), 3.6, 0.9, -6.5, 3.4);
-  onWall(scene, 'left', neonSignTex('PLAY', '#ffe600'), 3.2, 0.8, -6.5, 4.3);
-
-  const posters = [
-    posterTex('INSERT', '#ffe600', (g, w) => {       // Münze
-      g.fillStyle = '#ffe600';
-      g.beginPath(); g.arc(w / 2, 160, 80, 0, Math.PI * 2); g.fill();
-      g.fillStyle = '#0d0820';
-      g.fillRect(w / 2 - 8, 110, 16, 100);
-    }),
-    posterTex('PLAYER 1', '#ff2bd6', (g, w) => {     // Joystick
-      g.fillStyle = '#7c4dff';
-      g.fillRect(w / 2 - 90, 220, 180, 50);
-      g.fillStyle = '#ccc';
-      g.fillRect(w / 2 - 8, 120, 16, 110);
-      g.fillStyle = '#ff2bd6';
-      g.beginPath(); g.arc(w / 2, 115, 38, 0, Math.PI * 2); g.fill();
-    }),
-    posterTex('HI SCORE', '#00e5ff', (g, w) => {     // Pokal
-      g.fillStyle = '#00e5ff';
-      g.beginPath();
-      g.moveTo(w / 2 - 70, 80); g.lineTo(w / 2 + 70, 80); g.lineTo(w / 2 + 40, 190); g.lineTo(w / 2 - 40, 190);
-      g.closePath(); g.fill();
-      g.fillRect(w / 2 - 10, 190, 20, 50);
-      g.fillRect(w / 2 - 50, 240, 100, 20);
-    }),
-  ];
-  posters.forEach((tex, i) => onWall(scene, 'right', tex, 1.3, 1.9, -2.5 + i * 2.4, 3.0));   // höher – darunter stehen die Flipper
-  onWall(scene, 'left', posterTex('LEVEL UP', '#39ff14', (g, w) => {
-    g.fillStyle = '#39ff14';
-    g.beginPath();
-    g.moveTo(w / 2, 70); g.lineTo(w / 2 + 80, 170); g.lineTo(w / 2 + 30, 170);
-    g.lineTo(w / 2 + 30, 260); g.lineTo(w / 2 - 30, 260); g.lineTo(w / 2 - 30, 170); g.lineTo(w / 2 - 80, 170);
-    g.closePath(); g.fill();
-  }), 1.3, 1.9, -3.5, 2.1);
+  onWall(scene, 'right', neonSignTex('GAME ON', '#00e1ff'), 4.6, 1.15, 0.5, 4.75);
+  onWall(scene, 'right', neonSignTex('AIR HOCKEY', '#00e1ff', 1024, 256, 80), 3.6, 0.9, -6.5, 3.4);
+  onWall(scene, 'left', neonSignTex('PLAY', '#ff2d95'), 3.2, 0.8, -6.5, 4.3);
 }
 
 // ======================================================================
 //  Tanzfläche: Felder leuchten unter den Füßen und im Takt der Musik
 // ======================================================================
-const DANCE_COLORS = [NEON.pink, NEON.cyan, NEON.yellow, NEON.green, NEON.purple, NEON.orange].map((c) => new THREE.Color(c));
+const DANCE_COLORS = [NEON.pink, NEON.cyan, NEON.purple].map((c) => new THREE.Color(c));
 
 function buildDanceFloor(scene) {
   const { n, tile } = DANCE;
@@ -991,7 +924,7 @@ function buildJukebox(scene, solid) {
     x.fillStyle = '#05020a';
     x.fillRect(0, 0, 512, 128);
     x.textAlign = 'center';
-    neonText(x, name ? '♪ ' + name : 'PRESS FOR MUSIC', 256, 66, name ? 34 : 26, name ? '#ffe600' : '#00e5ff', 14);
+    neonText(x, name ? '♪ ' + name : 'PRESS FOR MUSIC', 256, 66, name ? 34 : 26, name ? '#ffc23d' : '#00e5ff', 14);
     tex.needsUpdate = true;
   }
   // Lautsprecher-Gitter
@@ -1027,14 +960,14 @@ function buildHallOfFame(scene) {
       const g = c.getContext('2d');
       g.fillStyle = '#120a24';
       g.fillRect(0, 0, 1024, 512);
-      g.strokeStyle = '#ffe600';
+      g.strokeStyle = '#ffc23d';
       g.lineWidth = 8;
-      g.shadowColor = '#ffe600';
+      g.shadowColor = '#ffc23d';
       g.shadowBlur = 24;
       g.strokeRect(14, 14, 996, 484);
       g.shadowBlur = 0;
       g.textAlign = 'center';
-      neonText(g, 'HALL OF FAME', 512, 70, 44, '#ffe600', 18);
+      neonText(g, 'HALL OF FAME', 512, 70, 44, '#ffc23d', 18);
       g.textBaseline = 'middle';
       const cols = 2;
       const gap = Math.min(90, 330 / Math.ceil(rows.length / cols));
@@ -1132,7 +1065,7 @@ function buildDiscoBall(scene) {
 //  Flipper an der rechten Wand (E = eine Kugel spielen)
 // ======================================================================
 const PINBALLS = [
-  { z: -2.6, title: 'GALAXY', color: '#7c4dff' },
+  { z: -2.6, title: 'GALAXY', color: '#8a3dff' },
   { z: -1.4, title: 'DRAGON', color: '#ff3b3b' },
   { z: -0.2, title: 'SURF', color: '#00e5ff' },
 ];
@@ -1148,12 +1081,12 @@ function pinballFieldTex(color) {
     // Bumper
     for (const [x, y] of [[40, 60], [88, 60], [64, 100]]) {
       c.fillStyle = '#fff'; c.beginPath(); c.arc(x, y, 13, 0, Math.PI * 2); c.fill();
-      c.fillStyle = '#ff2bd6'; c.beginPath(); c.arc(x, y, 8, 0, Math.PI * 2); c.fill();
+      c.fillStyle = '#ff2d95'; c.beginPath(); c.arc(x, y, 8, 0, Math.PI * 2); c.fill();
     }
     // Bahnen + Pfeile
-    c.strokeStyle = '#ffe600'; c.lineWidth = 3;
+    c.strokeStyle = '#ffc23d'; c.lineWidth = 3;
     c.beginPath(); c.moveTo(10, 250); c.lineTo(10, 30); c.quadraticCurveTo(10, 6, 40, 6); c.lineTo(118, 6); c.stroke();
-    c.fillStyle = '#39ff14';
+    c.fillStyle = '#2dffc4';
     for (let i = 0; i < 4; i++) { c.beginPath(); c.moveTo(30 + i * 22, 170); c.lineTo(40 + i * 22, 155); c.lineTo(50 + i * 22, 170); c.fill(); }
     // Flipper
     c.fillStyle = '#fff';
@@ -1191,7 +1124,7 @@ function buildPinballs(scene, solid) {
       c.fillStyle = p.color; c.globalAlpha = 0.6;
       c.beginPath(); c.arc(w / 2, 190, 70, 0, Math.PI * 2); c.fill();
       c.globalAlpha = 1;
-      c.fillStyle = '#ffe600';
+      c.fillStyle = '#ffc23d';
       c.font = `14px ${FONT}`;
       c.fillText('PINBALL', w / 2, 296);
     });
@@ -1202,7 +1135,7 @@ function buildPinballs(scene, solid) {
     box(g, [0.72, 0.06, 0.18], lights, [0, 2.05, -0.68]);
     // Knöpfe an den Seiten
     for (const x of [-0.37, 0.37]) {
-      const b = cyl(g, 0.025, 0.025, 0.03, basic(0xffe600), [x, 0.92, 0.6], 8);
+      const b = cyl(g, 0.025, 0.025, 0.03, basic(0xffc23d), [x, 0.92, 0.6], 8);
       b.rotation.z = Math.PI / 2;
     }
     solid(g);
@@ -1265,6 +1198,7 @@ function buildHoops(scene, solid) {
     const ballMat = std(0xff7a1a, { roughness: 0.6 });
     for (const x of [-0.3, 0, 0.3]) ball(g, 0.12, ballMat, [x, 0.95, 0.95]);
     const flying = ball(g, 0.12, ballMat, [0, -5, 0]);
+  flying.userData.dynamic = true;
     solid(g);
     const hoop = { g, flying, t: -1, hit: false, score: 0, scoreC, scoreTex };
     drawHoopScore(hoop);
@@ -1309,17 +1243,18 @@ function buildPhotoBooth(scene, solid) {
   const curtain = std(0xc81e5a, { roughness: 0.95 });
   for (let i = 0; i < 4; i++) box(g, [0.18, 1.85, 0.04], curtain, [-0.58 + i * 0.15, 1.3, 0.62 + (i % 2) * 0.03]);
   // Hocker + Kamera-Fenster
-  cyl(g, 0.2, 0.2, 0.05, std(0x7c4dff), [0.15, 0.55, -0.1], 16);
+  cyl(g, 0.2, 0.2, 0.05, std(0x8a3dff), [0.15, 0.55, -0.1], 16);
   cyl(g, 0.04, 0.04, 0.55, std(0x888888), [0.15, 0.27, -0.1], 8);
   box(g, [0.5, 0.35, 0.04], basic(0x111111), [0.15, 1.45, -0.58]);
   const flash = new THREE.MeshBasicMaterial({ color: 0x666666 });
+  flash.userData.live = true;
   box(g, [0.3, 0.08, 0.04], flash, [0.15, 1.75, -0.57]);
   // Schild oben
-  plane(g, neonSignTex('PHOTO', '#ff2bd6', 512, 128, 64), 1.3, 0.33, [0, 2.65, 0.6]);
+  plane(g, neonSignTex('PHOTO', '#ff2d95', 512, 128, 64), 1.3, 0.33, [0, 2.65, 0.6]);
   // Beispiel-Fotostreifen außen an der Seite (zeigt später das letzte Foto)
   const photoMat = new THREE.MeshBasicMaterial({ map: canvasTex(128, 320, (c, w, h) => {
     c.fillStyle = '#fff'; c.fillRect(0, 0, w, h);
-    const cols = ['#ff2bd6', '#00e5ff', '#ffe600'];
+    const cols = ['#ff2d95', '#00e5ff', '#ffc23d'];
     for (let i = 0; i < 3; i++) {
       c.fillStyle = cols[i]; c.fillRect(10, 10 + i * 100, w - 20, 90);
       c.fillStyle = '#fff'; c.font = '40px sans-serif'; c.textAlign = 'center'; c.fillText(['☺', '✌', '★'][i], w / 2, 70 + i * 100);
@@ -1327,6 +1262,7 @@ function buildPhotoBooth(scene, solid) {
   }) });
   const side = plane(g, null, 0.32, 0.8, [0.755, 1.5, 0.15], Math.PI / 2);
   side.material = photoMat;
+  photoMat.userData.live = true;
   solid(g);
   return { flash, photoMat };
 }
@@ -1356,168 +1292,57 @@ function trashBin(scene, solid, x, z) {
   solid(g);
 }
 
-function buildCeilingDecor(scene) {
-  const y = HALL.h - 1.2;
-  const shapes = [];
-  const hang = (x, z, mesh) => {
-    const g = new THREE.Group();
-    g.position.set(x, y, z);
-    g.add(mesh);
-    scene.add(g);
-    box(scene, [0.015, 1.0, 0.015], basic(0x555555), [x, HALL.h - 0.5, z]);
-    shapes.push(g);
-  };
-  hang(ISLAND.x, ISLAND.z, new THREE.Mesh(new THREE.TorusGeometry(0.6, 0.04, 8, 40), basic(NEON.pink)));
-  // Dreieck
-  const tri = new THREE.Mesh(new THREE.TorusGeometry(0.6, 0.04, 6, 3), basic(NEON.cyan));
-  hang(5.5, -6.5, tri);
-  // Blitz/Zickzack
-  const zz = new THREE.Group();
-  [[-0.45, 0.3], [-0.15, -0.1], [0.15, 0.3], [0.45, -0.1]].forEach(([x, yy], i, a) => {
-    if (i === a.length - 1) return;
-    const [x2, y2] = a[i + 1];
-    const len = Math.hypot(x2 - x, y2 - yy);
-    const seg = new THREE.Mesh(new THREE.BoxGeometry(len, 0.07, 0.07), basic(NEON.yellow));
-    seg.position.set((x + x2) / 2, (yy + y2) / 2, 0);
-    seg.rotation.z = Math.atan2(y2 - yy, x2 - x);
-    zz.add(seg);
-  });
-  hang(-6.5, 2.5, zz);
-  // Stern
-  const starShape = new THREE.Shape();
-  for (let i = 0; i < 10; i++) {
-    const a = -Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? 0.25 : 0.55;
-    if (i === 0) starShape.moveTo(Math.cos(a) * r, Math.sin(a) * r);
-    else starShape.lineTo(Math.cos(a) * r, Math.sin(a) * r);
-  }
-  hang(6.8, 8, new THREE.Mesh(new THREE.ShapeGeometry(starShape), new THREE.MeshBasicMaterial({ color: NEON.yellow, side: THREE.DoubleSide })));
-  // Pac-artiger Kreis mit Kerbe? Nein – ein eigener Neon-Würfel
-  hang(-0.5, -7.5, new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(0.7, 0.7, 0.7)), new THREE.LineBasicMaterial({ color: NEON.green })));
-  return {
-    update(t) {
-      shapes.forEach((s, i) => {
-        s.rotation.y = t * (0.3 + i * 0.07) * (i % 2 ? -1 : 1);
-        s.position.y = y + Math.sin(t * 0.8 + i) * 0.06;
-      });
-    },
-  };
-}
-
 // ======================================================================
 //  Spielhallen-Gefühl: Lauflichter, Neonröhren an der Decke, Pixel-Bilder,
 //  blinkendes INSERT COIN. Alles leuchtet von selbst (keine echten Lampen = schnell).
 // ======================================================================
-// Pixel-Bild aus Zeichen: '#' = Farbe, '.' = leer
-function pixelTex(rows, color, cell = 16) {
-  const w = rows[0].length, h = rows.length;
-  return canvasTex(w * cell + 32, h * cell + 32, (g) => {
-    g.shadowColor = color;
-    g.shadowBlur = 14;
-    g.fillStyle = color;
-    rows.forEach((r, y) => [...r].forEach((c, x) => {
-      if (c === '#') g.fillRect(16 + x * cell + 1, 16 + y * cell + 1, cell - 2, cell - 2);
-    }));
-  });
-}
-const SPRITES = {
-  alienA: ['...####...', '.########.', '##.####.##', '##########', '.#.#..#.#.', '#........#'],
-  alienB: ['...####...', '.########.', '##.####.##', '##########', '..#.##.#..', '.#......#.'],
-  heart: ['.##.##.', '#######', '#######', '.#####.', '..###..', '...#...'],
-  star: ['...#...', '...#...', '#######', '.#####.', '..###..', '.##.##.', '##...##'],
-  stick: ['..###...', '..###...', '...#....', '...#....', '.######.', '########'],
-  coin: ['..####..', '.#....#.', '#..##..#', '#..##..#', '#..##..#', '.#....#.', '..####..'],
-};
-
 function buildArcadeVibe(scene) {
   const { w, d, h } = HALL;
-  const blinkers = [];      // [Material, Phase] für Lauflichter
 
-  // --- Lauflichter (Glühbirnen, die im Kreis "laufen") ---
-  const bulbMats = [0, 1, 2].map(() => new THREE.MeshBasicMaterial({ color: 0xffe9a8 }));
-  const bulbGeo = new THREE.SphereGeometry(0.06, 8, 6);
-  function bulbFrame(cx, cy, z, fw, fh, rotY = 0) {
+  // --- Neon-Rahmen um das Schild an der Rückwand und um die Tür (statt Glühbirnen) ---
+  const frame = (cx, cy, z, fw, fh, color, rotY = 0) => {
     const g = new THREE.Group();
     g.position.set(cx, cy, z);
     g.rotation.y = rotY;
     scene.add(g);
-    const step = 0.32;
-    const pts = [];
-    for (let x = -fw / 2; x <= fw / 2 + 0.01; x += step) { pts.push([x, fh / 2]); }
-    for (let y = fh / 2 - step; y >= -fh / 2 - 0.01; y -= step) pts.push([fw / 2, y]);
-    for (let x = fw / 2 - step; x >= -fw / 2 - 0.01; x -= step) pts.push([x, -fh / 2]);
-    for (let y = -fh / 2 + step; y < fh / 2 - 0.01; y += step) pts.push([-fw / 2, y]);
-    pts.forEach(([x, y], i) => {
-      if (cy + y < 0.1) return;                    // keine Birnen im Boden
-      const b = new THREE.Mesh(bulbGeo, bulbMats[i % 3]);
-      b.position.set(x, y, 0.08);
-      g.add(b);
-    });
-  }
-  bulbFrame(0, h - 1.6, -d / 2, 10.4, 2.7);                      // um das Schild an der Rückwand
-  bulbFrame(0, HALL.doorH / 2 + 0.05, d / 2, HALL.doorW + 0.5, HALL.doorH + 0.3, Math.PI);   // um die Tür (innen)
+    const m = basic(color);
+    for (const y of [-fh / 2, fh / 2]) box(g, [fw, 0.035, 0.035], m, [0, y, 0.06]);
+    for (const x of [-fw / 2, fw / 2]) box(g, [0.035, fh, 0.035], m, [x, 0, 0.06]);
+  };
+  frame(0, h - 1.6, -d / 2, 10.4, 2.7, NEON.cyan);
+  frame(0, h - 1.6, -d / 2 + 0.02, 10.0, 2.4, NEON.pink);
 
-  // --- Neonröhren quer unter der Decke ---
-  const tubeCols = [NEON.pink, NEON.cyan, NEON.yellow, NEON.green, NEON.purple];
+  // --- Neonröhren quer unter der Decke (nur die drei Hausfarben) ---
+  const tubeCols = [NEON.pink, NEON.cyan, NEON.purple, NEON.cyan, NEON.pink];
   const tubes = [];
   [9.5, 6.8, -4.6, -8.2, -11.2].forEach((z, i) => {
     const m = new THREE.MeshBasicMaterial({ color: tubeCols[i] });
-    const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, w - 1.2, 8), m);
+    const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, w - 1.2, 8), m);
     tube.rotation.z = Math.PI / 2;
     tube.position.set(0, h - 0.12, z);
     scene.add(tube);
-    const glow = glowSprite(tubeCols[i], 2.2, 0.25);
-    glow.scale.set(w - 1, 0.7, 1);
+    const glow = glowSprite(tubeCols[i], 2.2, 0.18);
+    glow.scale.set(w - 1, 0.6, 1);
     glow.position.set(0, h - 0.2, z);
     scene.add(glow);
     tubes.push({ m, base: new THREE.Color(tubeCols[i]), i });
   });
 
-  // --- Pixel-Bilder an den Wänden (das Alien winkt) ---
-  const alien = [pixelTex(SPRITES.alienA, '#39ff14'), pixelTex(SPRITES.alienB, '#39ff14')];
-  const aliens = [];
-  const put = (tex, side, z, y, size) => {
-    const ratio = tex.image.width / tex.image.height;
-    return onWall(scene, side, tex, size * ratio, size, z, y);
-  };
-  aliens.push(put(alien[0], 'left', 9.5, 4.7, 1.0));
-  put(pixelTex(SPRITES.heart, '#ff2bd6'), 'left', 5.5, 4.7, 1.0);
-  put(pixelTex(SPRITES.coin, '#ffd23f'), 'left', 0.8, 4.7, 1.0);
-  put(pixelTex(SPRITES.star, '#ffe600'), 'right', 9.0, 4.7, 1.0);
-  aliens.push(put(alien[0], 'right', -10.5, 4.7, 1.0));
-  put(pixelTex(SPRITES.stick, '#00e5ff'), 'left', -10.5, 4.7, 1.0);
-  // an der Rückwand links und rechts vom Schild
-  const back = (tex, x) => {
-    const ratio = tex.image.width / tex.image.height;
-    return plane(scene, tex, 1.1 * ratio, 1.1, [x, h - 1.6, -d / 2 + 0.06]);
-  };
-  aliens.push(back(alien[0], -7.6));
-  back(pixelTex(SPRITES.heart, '#ff2bd6'), 7.6);
-
-  // --- INSERT COIN über der Tür (innen) und PRESS START über der Insel ---
-  const insert = plane(scene, neonSignTex('INSERT COIN', '#ffe600', 1024, 256, 84), 4.2, 1.05, [0, 4.55, d / 2 - 0.06], Math.PI);
-  const press = plane(scene, neonSignTex('PRESS START', '#ff2bd6', 1024, 256, 84), 3.2, 0.8, [0, h - 0.75, -1.5]);
-  box(scene, [0.015, 0.5, 0.015], basic(0x555555), [-1.2, h - 0.25, -1.5]);
-  box(scene, [0.015, 0.5, 0.015], basic(0x555555), [1.2, h - 0.25, -1.5]);
-  const press2 = plane(scene, neonSignTex('HI-SCORE', '#00e5ff', 1024, 256, 100), 3.2, 0.8, [0, h - 0.75, -1.52], Math.PI);
+  // --- INSERT COIN über der Tür (innen) und PRESS START / HI-SCORE über der Doppelreihe ---
+  const insert = plane(scene, neonSignTex('INSERT COIN', '#ffc23d', 1024, 256, 84), 4.2, 1.05, [0, 4.55, d / 2 - 0.06], Math.PI);
+  plane(scene, neonSignTex('PRESS START', '#ff2d95', 1024, 256, 84), 3.2, 0.8, [0, h - 0.75, -1.5]);
+  box(scene, [0.015, 0.5, 0.015], basic(0x333333), [-1.2, h - 0.25, -1.5]);
+  box(scene, [0.015, 0.5, 0.015], basic(0x333333), [1.2, h - 0.25, -1.5]);
+  plane(scene, neonSignTex('HI-SCORE', '#00e1ff', 1024, 256, 100), 3.2, 0.8, [0, h - 0.75, -1.52], Math.PI);
 
   return {
     update(t, party) {
-      // Lauflicht: immer eine von drei Birnen-Gruppen ist dunkel – sieht aus wie Laufen
-      const speed = party ? 14 : 5;
-      const step = Math.floor(t * speed) % 3;
-      bulbMats.forEach((m, i) => m.color.setHex(i === step ? 0x40301a : 0xffe9a8));
-      // Röhren: sanftes Pulsieren, bei Party Regenbogen
       for (const tb of tubes) {
         if (party) tb.m.color.setHSL((t * 0.5 + tb.i * 0.2) % 1, 1, 0.55);
-        else tb.m.color.copy(tb.base).multiplyScalar(0.75 + 0.25 * Math.sin(t * 2 + tb.i));
+        else tb.m.color.copy(tb.base).multiplyScalar(0.8 + 0.2 * Math.sin(t * 1.5 + tb.i));
       }
-      // Alien winkt
-      const frame = alien[Math.floor(t * 2) % 2];
-      for (const a of aliens) if (a.material.map !== frame) { a.material.map = frame; a.material.needsUpdate = true; }
-      // INSERT COIN blinkt
-      insert.material.opacity = Math.floor(t * 1.5) % 2 ? 1 : 0.25;
-      press.material.opacity = Math.floor(t * 1.2 + 0.5) % 2 ? 1 : 0.35;
-      press2.material.opacity = 1;
+      // INSERT COIN glimmt langsam statt hektisch zu blinken
+      insert.material.opacity = 0.65 + 0.35 * Math.sin(t * 2);
     },
   };
 }
@@ -1554,7 +1379,7 @@ function buildApartment(scene, solid, house) {
   light.position.set(cx, CEIL - 0.4, cz);
   scene.add(light);
   // Teppich
-  const rug = new THREE.Mesh(new THREE.CircleGeometry(1.4, 28), basic(0x7c4dff));
+  const rug = new THREE.Mesh(new THREE.CircleGeometry(1.4, 28), basic(0x8a3dff));
   rug.rotation.x = -Math.PI / 2;
   rug.position.set(cx, 0.02, cz + 0.6);
   scene.add(rug);
@@ -1571,11 +1396,12 @@ function buildApartment(scene, solid, house) {
   const shelfG = group(scene, cx, B + 0.25);
   for (const y of [0.9, 1.7]) box(shelfG, [4.2, 0.06, 0.4], basic(0x6b4422), [0, y, 0]);
   for (const x of [-2.1, 2.1]) box(shelfG, [0.06, 1.9, 0.4], basic(0x6b4422), [x, 0.95, 0]);
-  plane(scene, neonSignTex('MY PRIZES', '#39ff14', 1024, 256, 100), 2.2, 0.55, [cx, 2.4, B + 0.03]);
+  plane(scene, neonSignTex('MY PRIZES', '#2dffc4', 1024, 256, 100), 2.2, 0.55, [cx, 2.4, B + 0.03]);
   solid(shelfG);
   const shelfItems = new THREE.Group();
+  shelfItems.userData.dynamic = true;
   scene.add(shelfItems);
-  const KIND = { 'SUPER TEDDY': [teddy, 0xff9ec7], 'ROBOT': [robot, 0x00e5ff], 'BOUNCY BALL': [bouncy, 0xff2bd6], 'ROCKET': [rocket, 0xff3b3b], 'CANDY': [bouncy, 0xffe600] };
+  const ALL = [...PRIZES, ...SECRET_PRIZES];
 
   // Bett (rechte Wand hinten)
   const bed = group(scene, R - 0.8, B + 1.4);
@@ -1595,7 +1421,7 @@ function buildApartment(scene, solid, house) {
   const tvTex = canvasTex(512, 288, (g, W, H) => {
     g.fillStyle = '#05020a'; g.fillRect(0, 0, W, H);
     g.textAlign = 'center';
-    neonText(g, 'NEON', W / 2, 120, 60, '#ff2bd6', 20);
+    neonText(g, 'NEON', W / 2, 120, 60, '#ff2d95', 20);
     neonText(g, 'ALLEY TV', W / 2, 200, 44, '#00e5ff', 16);
   });
   const tvStand = group(scene, R - 0.3, cz + 1.4);
@@ -1612,7 +1438,7 @@ function buildApartment(scene, solid, house) {
     door,
     spots: [
       { id: 'wardrobe', x: L + 0.75, z: cz - 0.4, nx: 1, nz: 0, label: 'Kleiderschrank öffnen', color: '#ff4fa3', reach: 2.2 },
-      { id: 'shelf', x: cx, z: B + 0.5, nx: 0, nz: 1, label: 'Preise ansehen', color: '#39ff14', reach: 2.4 },
+      { id: 'shelf', x: cx, z: B + 0.5, nx: 0, nz: 1, label: 'Preise ansehen', color: '#2dffc4', reach: 2.4 },
       { id: 'bed', x: R - 1.6, z: B + 1.4, nx: -1, nz: 0, label: 'Ausschlafen', color: '#2b8cff', reach: 2.2 },
       { id: 'tv', x: R - 0.4, z: cz + 1.4, nx: -1, nz: 0, label: 'Fernsehen', color: '#00e5ff', reach: 2.6 },
     ],
@@ -1623,25 +1449,23 @@ function buildApartment(scene, solid, house) {
     // Preise ins Regal stellen: jeder Preis bekommt einen Platz, die Anzahl steht darunter
     shelf(prizes) {
       while (shelfItems.children.length) shelfItems.remove(shelfItems.children[0]);
-      const names = Object.keys(KIND);
-      names.forEach((name, i) => {
-        const n = prizes[name] || 0;
-        const row = i < 3 ? 0 : 1;
-        const col = row ? i - 3 : i;
-        const x = cx + (row ? (col - 0.5) * 1.6 : (col - 1) * 1.35);
+      // 10 Plätze: unten die normalen Preise, oben die geheimen
+      ALL.forEach((p, i) => {
+        const n = prizes[p.name] || 0;
+        const row = i < 5 ? 1 : 0;
+        const x = cx + ((i % 5) - 2) * 0.8;
         const y = row ? 0.93 : 1.73;
         if (n > 0) {
-          const [make, color] = KIND[name];
-          const m = make(color);
-          m.scale.setScalar(name === 'SUPER TEDDY' ? 1.3 : 1.1);
+          const m = itemModel(p);
+          m.scale.setScalar(1.1);
           m.position.set(x, y, B + 0.3);
           shelfItems.add(m);
         }
         const label = plane(shelfItems, canvasTex(256, 64, (g, W, H) => {
-          g.fillStyle = n ? '#120a24' : '#2a2a33'; g.fillRect(0, 0, W, H);
-          g.font = `20px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle';
-          g.fillStyle = n ? '#39ff14' : '#666';
-          g.fillText(n ? `${name.split(' ').pop()} x${n}` : '???', W / 2, H / 2);
+          g.fillStyle = '#0b0a12'; g.fillRect(0, 0, W, H);
+          g.font = `700 26px Rajdhani, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
+          g.fillStyle = n ? '#2dffc4' : '#555';
+          g.fillText(n ? `${p.name}${n > 1 ? ' ×' + n : ''}` : '???', W / 2, H / 2);
         }), 0.7, 0.17, [x, y - 0.1, B + 0.48]);
         label.renderOrder = 1;
       });

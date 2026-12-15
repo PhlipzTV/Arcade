@@ -26,12 +26,12 @@ export const isOnce = (it) => ONCE.includes(it.effect);
 
 export const SHOPS = [
   {
-    name: 'SUITS', sign: '#ffd23f', wall: '#e6dccb', trim: '#3a2e22', awning: ['#14110d', '#ffd23f'], w: 9, h: 10, goods: 'suits',
-    floor: ['#2a2420', '#3a322c'], keeper: { shirt: '#14110d', hat: 'tophat' },
+    name: 'SUITS', sign: '#ffd23f', wall: '#1b1712', trim: '#5a4320', awning: ['#14110d', '#ffd23f'], w: 9, h: 10, goods: 'suits',
+    floor: ['#15120e', '#211c16'], keeper: { shirt: '#14110d', hat: 'tophat' },
     items: [
       { id: 'suit-black', name: 'BLACK TUXEDO', price: 40, desc: 'SUIT - WITH BOW TIE', effect: 'wear', slot: 'top', look: 'suit', color: '#16161c', pants: '#16161c', tie: '#111111', bow: true },
-      { id: 'suit-white', name: 'WHITE SUIT', price: 45, desc: 'SUIT - FRESH & CLEAN', effect: 'wear', slot: 'top', look: 'suit', color: '#f2f2f2', pants: '#e6e6e6', tie: '#ff2bd6' },
-      { id: 'suit-neon', name: 'NEON SUIT', price: 55, desc: 'SUIT - PINK POWER', effect: 'wear', slot: 'top', look: 'suit', color: '#ff2bd6', pants: '#c41fa6', tie: '#00e5ff' },
+      { id: 'suit-white', name: 'WHITE SUIT', price: 45, desc: 'SUIT - FRESH & CLEAN', effect: 'wear', slot: 'top', look: 'suit', color: '#f2f2f2', pants: '#e6e6e6', tie: '#ff2d95' },
+      { id: 'suit-neon', name: 'NEON SUIT', price: 55, desc: 'SUIT - PINK POWER', effect: 'wear', slot: 'top', look: 'suit', color: '#ff2d95', pants: '#c41fa6', tie: '#00e5ff' },
       { id: 'suit-blue', name: 'MIDNIGHT SUIT', price: 50, desc: 'SUIT - DARK BLUE', effect: 'wear', slot: 'top', look: 'suit', color: '#1c2a5a', pants: '#1c2a5a', tie: '#ffd23f' },
       { id: 'suit-gold', name: 'GOLD SUIT', price: 120, desc: 'SUIT - SHOWSTOPPER!', effect: 'wear', slot: 'top', look: 'suit', color: '#ffd23f', pants: '#d9a400', tie: '#16161c', bow: true },
       { id: 'wear-tophat', name: 'TOP HAT', price: 20, desc: 'HAT - VERY FANCY', effect: 'wear', slot: 'hat', look: 'tophat', color: '#16161c' },
@@ -40,24 +40,24 @@ export const SHOPS = [
     ],
   },
   {
-    name: 'THREADS', sign: '#ff4fa3', wall: '#e9d4f7', trim: '#7a3f9a', awning: ['#2a1238', '#ff4fa3'], w: 9, h: 8, goods: 'clothes',
-    floor: ['#f6eefc', '#d9c4ec'], keeper: { shirt: '#2a1238', hat: 'beanie' },
+    name: 'THREADS', sign: '#ff4fa3', wall: '#1c1220', trim: '#5a2048', awning: ['#140a18', '#ff2d95'], w: 9, h: 8, goods: 'clothes',
+    floor: ['#140d18', '#1d1422'], keeper: { shirt: '#2a1238', hat: 'beanie' },
     items: [
-      { id: 'wear-cap', name: 'NEON CAP', price: 8, desc: 'HAT - FITS EVERY HEAD', effect: 'wear', slot: 'hat', look: 'cap', color: '#ff2bd6' },
+      { id: 'wear-cap', name: 'NEON CAP', price: 8, desc: 'HAT - FITS EVERY HEAD', effect: 'wear', slot: 'hat', look: 'cap', color: '#ff2d95' },
       { id: 'wear-beanie', name: 'COZY BEANIE', price: 10, desc: 'HAT - WARM & COOL', effect: 'wear', slot: 'hat', look: 'beanie', color: '#00e5ff' },
       { id: 'wear-crown', name: 'GOLD CROWN', price: 60, desc: 'HAT - ARCADE ROYALTY', effect: 'wear', slot: 'hat', look: 'crown', color: '#ffd23f' },
       { id: 'wear-shades', name: 'SUNGLASSES', price: 6, desc: 'GLASSES - AT NIGHT?!', effect: 'wear', slot: 'glasses', look: 'shades', color: '#111111' },
       { id: 'wear-3d', name: '3D GLASSES', price: 9, desc: 'GLASSES - RED + BLUE', effect: 'wear', slot: 'glasses', look: '3d', color: '#ff3b3b' },
-      { id: 'wear-tee', name: 'ARCADE TEE', price: 8, desc: 'TOP - CLASSIC', effect: 'wear', slot: 'top', look: 'tee', color: '#ff2bd6' },
-      { id: 'wear-hoodie', name: 'NEON HOODIE', price: 15, desc: 'TOP - WITH HOOD', effect: 'wear', slot: 'top', look: 'hoodie', color: '#39ff14' },
+      { id: 'wear-tee', name: 'ARCADE TEE', price: 8, desc: 'TOP - CLASSIC', effect: 'wear', slot: 'top', look: 'tee', color: '#ff2d95' },
+      { id: 'wear-hoodie', name: 'NEON HOODIE', price: 15, desc: 'TOP - WITH HOOD', effect: 'wear', slot: 'top', look: 'hoodie', color: '#2dffc4' },
       { id: 'wear-jacket', name: 'GOLD JACKET', price: 35, desc: 'TOP - SHINY!', effect: 'wear', slot: 'top', look: 'jacket', color: '#ffd23f' },
       { id: 'wear-sneakers', name: 'SNEAKERS', price: 10, desc: 'SHOES - FRESH', effect: 'wear', slot: 'shoes', look: 'sneakers', color: '#ffffff' },
-      { id: 'wear-skates', name: 'ROLLER SKATES', price: 25, desc: 'SHOES - 15% FASTER!', effect: 'wear', slot: 'shoes', look: 'skates', color: '#7c4dff' },
+      { id: 'wear-skates', name: 'ROLLER SKATES', price: 25, desc: 'SHOES - 15% FASTER!', effect: 'wear', slot: 'shoes', look: 'skates', color: '#8a3dff' },
     ],
   },
   {
-    name: 'TOYS', sign: '#ff2bd6', wall: '#f4c6d9', trim: '#c2577f', awning: ['#ff2bd6', '#ffffff'], w: 9, h: 7, goods: 'toys',
-    floor: ['#ffe3f0', '#ffc3dd'], keeper: { shirt: '#ff2bd6', hat: 'cap' },
+    name: 'TOYS', sign: '#ff2d95', wall: '#201018', trim: '#6a1a40', awning: ['#1a0a14', '#ff2d95'], w: 9, h: 7, goods: 'toys',
+    floor: ['#170c12', '#22121a'], keeper: { shirt: '#ff2d95', hat: 'cap' },
     items: [
       { id: 'toy-yoyo', name: 'NEON YO-YO', price: 6, desc: 'WALK THE DOG!', effect: 'collect' },
       { id: 'toy-cube', name: 'PUZZLE CUBE', price: 10, desc: '43 QUINTILLION WAYS', effect: 'collect' },
@@ -66,8 +66,8 @@ export const SHOPS = [
     ],
   },
   {
-    name: 'COMICS', sign: '#ffe600', wall: '#c9d6f2', trim: '#4a5c9a', awning: ['#2b3a78', '#ffe600'], w: 9, h: 10, goods: 'books',
-    floor: ['#dfe6f7', '#c3cfee'], keeper: { shirt: '#2b3a78', hat: 'glasses' },
+    name: 'COMICS', sign: '#ffc23d', wall: '#101626', trim: '#2a3a70', awning: ['#0c1224', '#ffc23d'], w: 9, h: 10, goods: 'books',
+    floor: ['#0c1120', '#141b2e'], keeper: { shirt: '#2b3a78', hat: 'glasses' },
     items: [
       { id: 'comic-1', name: 'CAPTAIN PIXEL #1', price: 4, desc: 'ORIGIN STORY', effect: 'collect' },
       { id: 'comic-2', name: 'CAPTAIN PIXEL #2', price: 4, desc: 'THE GLITCH ATTACKS', effect: 'collect' },
@@ -76,8 +76,8 @@ export const SHOPS = [
     ],
   },
   {
-    name: 'PIZZA', sign: '#ff3b3b', wall: '#f2dcc2', trim: '#9a4a2a', awning: ['#d8282a', '#ffffff'], w: 9, h: 8, goods: 'pizza',
-    floor: ['#ffffff', '#d8282a'], keeper: { shirt: '#ffffff', hat: 'chef' },
+    name: 'PIZZA', sign: '#ff3b3b', wall: '#1e1210', trim: '#6a2018', awning: ['#1a0a08', '#ff3b3b'], w: 9, h: 8, goods: 'pizza',
+    floor: ['#161212', '#241513'], keeper: { shirt: '#ffffff', hat: 'chef' },
     items: [
       { id: 'job-pizza', name: 'JOB: DELIVERY', price: 0, desc: 'DELIVER FAST = COINS', effect: 'job', job: 'pizza' },
       { id: 'slice', name: 'PIZZA SLICE', price: 3, desc: 'HOT & CHEESY', effect: 'food' },
@@ -85,8 +85,8 @@ export const SHOPS = [
     ],
   },
   {
-    name: 'DINER', sign: '#00e5ff', wall: '#e8eef2', trim: '#3a7f95', awning: ['#00b8d4', '#ffffff'], w: 11, h: 6, goods: 'diner',
-    floor: ['#ffffff', '#1a1a1a'], keeper: { shirt: '#00b8d4', hat: 'paper' },
+    name: 'DINER', sign: '#00e5ff', wall: '#0f1a1e', trim: '#1a5060', awning: ['#08161a', '#00e1ff'], w: 11, h: 6, goods: 'diner',
+    floor: ['#101418', '#1c2328'], keeper: { shirt: '#00b8d4', hat: 'paper' },
     items: [
       { id: 'job-dishes', name: 'JOB: WASH DISHES', price: 0, desc: 'SCRUB = COINS', effect: 'job', job: 'dishes' },
       { id: 'coffee', name: 'COFFEE', price: 2, desc: 'RUN FASTER 30S', effect: 'speed', secs: 30 },
@@ -95,8 +95,8 @@ export const SHOPS = [
     ],
   },
   {
-    name: 'VINYL', sign: '#7c4dff', wall: '#d9cff2', trim: '#4b3592', awning: ['#3b2a72', '#b9a3ff'], w: 9, h: 11, goods: 'records',
-    floor: ['#2b2140', '#3b2d58'], keeper: { shirt: '#111111', hat: 'headphones' },
+    name: 'VINYL', sign: '#8a3dff', wall: '#150f22', trim: '#3b2a72', awning: ['#120c22', '#8a3dff'], w: 9, h: 11, goods: 'records',
+    floor: ['#120c1e', '#1b1430'], keeper: { shirt: '#111111', hat: 'headphones' },
     items: [
       { id: 'rec-sunset', name: 'SYNTH SUNSET', price: 8, desc: 'NEW JUKEBOX SONG', effect: 'song', song: 'SYNTH SUNSET' },
       { id: 'rec-funk', name: 'ROBO FUNK', price: 8, desc: 'NEW JUKEBOX SONG', effect: 'song', song: 'ROBO FUNK' },
@@ -104,8 +104,8 @@ export const SHOPS = [
     ],
   },
   {
-    name: 'ICE CREAM', sign: '#39ff14', wall: '#d6f2e0', trim: '#3f9a62', awning: ['#ff9ec7', '#ffffff'], w: 9, h: 7, goods: 'ice',
-    floor: ['#ffd6e8', '#d6f2e0'], keeper: { shirt: '#ff9ec7', hat: 'paper' },
+    name: 'ICE CREAM', sign: '#2dffc4', wall: '#0e1c18', trim: '#1f6a50', awning: ['#0a1612', '#2dffc4'], w: 9, h: 7, goods: 'ice',
+    floor: ['#0c1614', '#13201d'], keeper: { shirt: '#ff9ec7', hat: 'paper' },
     items: [
       { id: 'cone', name: 'VANILLA CONE', price: 2, desc: 'CLASSIC', effect: 'food' },
       { id: 'rainbow', name: 'RAINBOW SCOOP', price: 4, desc: 'RAINBOW LIGHTS 20S', effect: 'party', secs: 20 },
@@ -113,16 +113,16 @@ export const SHOPS = [
     ],
   },
   {
-    name: 'DONUTS', sign: '#ff8a00', wall: '#f2e6c4', trim: '#a37a2a', awning: ['#ff8a00', '#fff4d6'], w: 9, h: 9, goods: 'donuts',
-    floor: ['#fff4d6', '#ffd9a0'], keeper: { shirt: '#ff8a00', hat: 'cap' },
+    name: 'DONUTS', sign: '#ff7a1a', wall: '#1e1610', trim: '#6a4214', awning: ['#1a1208', '#ff7a1a'], w: 9, h: 9, goods: 'donuts',
+    floor: ['#18120c', '#231a12'], keeper: { shirt: '#ff7a1a', hat: 'cap' },
     items: [
       { id: 'glazed', name: 'GLAZED DONUT', price: 2, desc: 'SWEET!', effect: 'food' },
       { id: 'lucky', name: 'LUCKY DONUT', price: 5, desc: '2X TICKETS NEXT 3 GAMES', effect: 'lucky', games: 3 },
     ],
   },
   {
-    name: 'GADGETS', sign: '#2b8cff', wall: '#cfe0f2', trim: '#2a4f7a', awning: ['#10243f', '#2b8cff'], w: 9, h: 9, goods: 'gadgets',
-    floor: ['#e6eef7', '#b9cbe0'], keeper: { shirt: '#10243f', hat: 'glasses' },
+    name: 'GADGETS', sign: '#2b8cff', wall: '#0e1420', trim: '#1f3f6a', awning: ['#0a1220', '#2b8cff'], w: 9, h: 9, goods: 'gadgets',
+    floor: ['#0b1018', '#121a26'], keeper: { shirt: '#10243f', hat: 'glasses' },
     items: [
       { id: 'pass', name: 'ARCADE PASS', price: 15, desc: 'PRESS P = SEE YOUR STATUS', effect: 'pass' },
       { id: 'magnet', name: 'COIN MAGNET', price: 30, desc: 'GRAB COINS FROM 2M AWAY', effect: 'magnet' },

@@ -86,10 +86,11 @@ export function createCoins(scene, points) {
 export function createBeacon(scene) {
   const g = new THREE.Group();
   g.visible = false;
+  g.userData.dynamic = true;
   scene.add(g);
   const beam = new THREE.Mesh(
     new THREE.CylinderGeometry(0.5, 0.9, 40, 16, 1, true),
-    new THREE.MeshBasicMaterial({ color: 0xff8a00, transparent: true, opacity: 0.25, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }),
+    new THREE.MeshBasicMaterial({ color: 0xff7a1a, transparent: true, opacity: 0.25, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }),
   );
   beam.position.y = 20;
   g.add(beam);

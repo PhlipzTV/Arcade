@@ -3,10 +3,12 @@
 
 import * as THREE from 'three';
 
-export const FONT = '"Press Start 2P", monospace';
+export const FONT = '"Press Start 2P", monospace';     // Pixelschrift – nur noch für Automaten-Bildschirme
+export const SIGN = 'Orbitron, Rajdhani, sans-serif';   // Leuchtschilder
+export const UI = 'Rajdhani, Inter, sans-serif';         // Tafeln, Preisschilder
 export const NEON = {
-  pink: 0xff2bd6, cyan: 0x00e5ff, purple: 0x7c4dff,
-  yellow: 0xffe600, green: 0x39ff14, orange: 0xff8a00, red: 0xff3b3b,
+  pink: 0xff2d95, cyan: 0x00e5ff, purple: 0x8a3dff,
+  yellow: 0xffc23d, green: 0x2dffc4, orange: 0xff7a1a, red: 0xff3b3b,
 };
 
 // ======================================================================
@@ -57,8 +59,8 @@ export function canvasTex(w, h, draw) {
 }
 
 // Leuchtschrift mit Glüh-Effekt
-export function neonText(g, text, x, y, size, color, glow = 30) {
-  g.font = `${size}px ${FONT}`;
+export function neonText(g, text, x, y, size, color, glow = 30, font = SIGN) {
+  g.font = font === FONT ? `${size}px ${FONT}` : `800 ${Math.round(size * 1.12)}px ${font}`;
   g.textBaseline = 'middle';
   g.shadowColor = color;
   for (const blur of [glow, glow / 2, 0]) {
@@ -80,26 +82,35 @@ export function neonSignTex(text, color, w = 1024, h = 256, size = 110) {
 // Tafel mit Rahmen und mehreren Zeilen: lines = [[text, size, farbe, y], ...]
 export function boardTex(w, h, border, lines) {
   return canvasTex(w, h, (g) => {
-    g.fillStyle = '#120a24';
+    g.fillStyle = '#0b0a12';
     g.fillRect(0, 0, w, h);
     g.strokeStyle = border;
-    g.lineWidth = 8;
+    g.lineWidth = 4;
     g.shadowColor = border;
-    g.shadowBlur = 24;
+    g.shadowBlur = 18;
     g.strokeRect(14, 14, w - 28, h - 28);
     g.shadowBlur = 0;
     g.textAlign = 'center';
     g.textBaseline = 'middle';
     for (const [text, size, color, y] of lines) {
-      g.font = `${size}px ${FONT}`;
+      g.font = `700 ${Math.round(size * 1.5)}px ${UI}`;
       g.fillStyle = color;
-      g.fillText(text, w / 2, y);
+      if (text.includes('\t')) {
+        // Zeile mit Preis: links Name, rechts Wert, dazwischen eine feine Linie
+        const [left, right] = text.split('\t');
+        g.textAlign = 'left'; g.fillText(left, 70, y);
+        g.textAlign = 'right'; g.fillStyle = border; g.fillText(right, w - 70, y);
+        const l = 70 + g.measureText(left).width + 16;
+        g.fillStyle = 'rgba(255,255,255,0.15)';
+        g.fillRect(l, y + 8, Math.max(0, w - 70 - g.measureText(right).width - 16 - l), 2);
+        g.textAlign = 'center';
+      } else g.fillText(text, w / 2, y);
     }
   });
 }
 
 // "TEDDY" + Pünktchen + "500" auf feste Länge (Pixelschrift ist gleich breit)
-export const row = (left, right, len = 20) => left + '.'.repeat(Math.max(1, len - left.length - right.length)) + right;
+export const row = (left, right) => left + '\t' + right;
 
 // flaches Bild an Wand/Boden
 export function plane(parent, tex, w, h, [x, y, z], rotY = 0) {

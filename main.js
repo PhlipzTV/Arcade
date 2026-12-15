@@ -1,17 +1,20 @@
 import * as THREE from 'three';
 import { PointerLockControls } from 'three/addons/controls/PointerLockControls.js';
 import { MACHINES, PROP_GAMES } from './machines.js';
-import { buildWorld, MACHINE_SPOTS, SPAWN, WORLD_LIMIT, FONT, NEON, PRIZES, insideHall } from './world.js';
+import { buildWorld, MACHINE_SPOTS, SPAWN, WORLD_LIMIT, FONT, NEON, PRIZES, SECRET_PRIZES, OLD_PRIZE_NAMES, insideHall } from './world.js';
 import { createJukebox } from './music.js';
 import { SHOPS, YUM, ITEMS, isOnce } from './shops.js';
 import { drawAvatar, dressAvatar, buildAvatar, animateAvatar } from './avatar.js';
 import { setupAdmin } from './admin.js';
 import { createMap } from './map.js';
+import { bakeStatic } from './bake.js';
+import { createShowcase } from './showcase.js';
+import { itemModel } from './items3d.js';
 
 // ======================================================================
 //  Einstellungen
 // ======================================================================
-const SPEED = 4.5;                          // Laufgeschwindigkeit
+const SPEED = 5;                          // Laufgeschwindigkeit
 const RADIUS = 0.35;                        // "Körperbreite" für Kollision
 const INTERACT_DISTANCE = 2.6;              // wie nah man an einen Automaten muss
 const LOOK_SPEED = 0.005;                   // wie schnell man sich per Wischen umsieht
@@ -26,7 +29,6 @@ const $ = (id) => document.getElementById(id);
 const startScreen = $('start');
 const enterBtn = $('enter');
 const promptEl = $('prompt');
-const crosshair = $('crosshair');
 const overlay = $('game-overlay');
 const gameCanvas = $('game-canvas');
 const gameTitle = $('game-title');
@@ -128,7 +130,11 @@ function save(key, v) {
   try { localStorage.setItem(key, JSON.stringify(v)); } catch { /* egal */ }
 }
 let tickets = load('arcade-tickets', 0);
-let myPrizes = load('arcade-prizes', {});   // { 'ROBOT': 2, ... }
+let myPrizes = load('arcade-prizes', {});   // { 'CHROME DICE': 2, ... }
+// alte Spielstände: frühere Preisnamen umbenennen
+for (const [old, now] of Object.entries(OLD_PRIZE_NAMES)) {
+  if (myPrizes[old]) { myPrizes[now] = (myPrizes[now] || 0) + myPrizes[old]; delete myPrizes[old]; save('arcade-prizes', myPrizes); }
+}
 const prizeCount = () => Object.values(myPrizes).reduce((a, b) => a + b, 0);
 
 // ---------- Geld (Münzen) ----------
@@ -180,17 +186,15 @@ function brokeToast() {
 }
 
 function updateHud() {
-  const speed = boost.speedUntil > performance.now() ? `<span>⚡ ${Math.ceil((boost.speedUntil - performance.now()) / 1000)}s</span>` : '';
-  const lucky = boost.lucky > 0 ? `<span>🍩 x2 · ${boost.lucky}</span>` : '';
-  const jobTxt = job ? `<span class="job">🍕 → ${job.target.name} · ${Math.max(0, Math.ceil((job.until - performance.now()) / 1000))}s</span>` : '';
-  const pass = owned.has('pass') && !TOUCH ? '<span class="pass">🪪 P</span>' : '';
-  const ward = !TOUCH && [...owned].some((id) => ITEMS[id]?.effect === 'wear') ? '<span class="pass">👕 I</span>' : '';
-  const free = adminFlags.free ? '<span class="admin">🛠 FREE</span>' : '';
-  hud.innerHTML = `<span>🪙 ${coins}</span><span>🎟 ${tickets}</span><span>🏆 ${prizeCount()}</span>${speed}${lucky}${jobTxt}${pass}${ward}${free}`;
+  const speed = boost.speedUntil > performance.now() ? `<span class="p"><i>BOOST</i>${Math.ceil((boost.speedUntil - performance.now()) / 1000)}s</span>` : '';
+  const lucky = boost.lucky > 0 ? `<span class="t"><i>2× TICKETS</i>${boost.lucky}</span>` : '';
+  const jobTxt = job ? `<span class="job"><i>LIEFERN</i>${job.target.name} · ${Math.max(0, Math.ceil((job.until - performance.now()) / 1000))}s</span>` : '';
+  const free = adminFlags.free ? '<span class="admin"><i>ADMIN</i>FREE</span>' : '';
+  hud.innerHTML = `<span><i>COINS</i>${coins}</span><span class="t"><i>TICKETS</i>${tickets}</span><span class="p"><i>PRIZES</i>${prizeCount()}</span>${speed}${lucky}${jobTxt}${free}`;
   passBtn.classList.toggle('hidden', !owned.has('pass'));
   wardrobeBtn.classList.toggle('hidden', ![...owned].some((id) => ITEMS[id]?.effect === 'wear'));
   wardrobeBtn.classList.toggle('shift', !owned.has('pass'));
-  if (gameCoins) gameCoins.textContent = `🪙 ${coins}`;
+  if (gameCoins) gameCoins.textContent = `COINS ${coins}`;
 }
 function addTickets(n) {
   n = Math.max(0, Math.round(n)) * (luckyRound ? 2 : 1);   // Glücks-Donut = doppelt
@@ -198,14 +202,16 @@ function addTickets(n) {
   tickets += n;
   save('arcade-tickets', tickets);
   updateHud();
-  toast(`+${n} 🎟`, '#ffe600', 1200);
+  toast(`+${n} 🎟`, '#ffc23d', 1200);
 }
 updateHud();
 
 // kleine Nachricht oben auf dem Bildschirm
 let toastTimer = null;
-function toast(text, color = '#ff2bd6', ms = 2200) {
-  toastEl.textContent = text;
+const EMOJI = /[\p{Extended_Pictographic}\u{1F1E6}-\u{1F1FF}]\uFE0F?/gu;
+function toast(text, color = '#ff2d95', ms = 2200) {
+  // Emojis raus (wirkt sonst kindisch) – die Farbe am Rand sagt, worum es geht
+  toastEl.textContent = String(text).replace(EMOJI, '').replace(/\s{2,}/g, ' ').replace(/^[\s·–-]+|[\s·–-]+$/g, '');
   toastEl.style.borderColor = color;
   toastEl.classList.remove('hidden');
   toastEl.classList.remove('show');
@@ -217,7 +223,7 @@ function toast(text, color = '#ff2bd6', ms = 2200) {
 
 // Konfetti-Regen (bunte Schnipsel, die herunterfallen)
 function confetti(n = 90) {
-  const colors = ['#ff2bd6', '#00e5ff', '#ffe600', '#39ff14', '#7c4dff', '#ff8a00'];
+  const colors = ['#ff2d95', '#00e1ff', '#8a3dff', '#ffffff'];
   for (let i = 0; i < n; i++) {
     const c = document.createElement('div');
     c.className = 'confetti';
@@ -241,7 +247,7 @@ function startParty(secs = 45, text = '🎉 PARTY MODE! 🎉') {
   if (!jukebox.playing) jukebox.play(1);
   if (inGame) jukebox.duck(true);
   confetti(140);
-  toast(text, '#39ff14', 3500);
+  toast(text, '#2dffc4', 3500);
 }
 window.addEventListener('arcade:party', () => startParty());
 const partyOn = () => performance.now() < partyUntil;
@@ -279,7 +285,7 @@ async function openGame(machine) {
   gameTitle.textContent = machine.title;
   gameTitle.style.color = machine.color;
   updateBest(machine.id);
-  gameCoins.textContent = `🪙 ${coins}`;
+  gameCoins.textContent = `COINS ${coins}`;
   gameCoins.title = machine.cost === 0 ? '' : `${machine.cost ?? 1} Münze(n) pro Runde`;
 
   const ctx = gameCanvas.getContext('2d');
@@ -302,23 +308,14 @@ async function openGame(machine) {
         if (!payRound(cost)) { brokeToast(); return false; }
         coinSound();
         luckyRound = boost.lucky > 0;
-        if (luckyRound) { boost.lucky--; updateHud(); toast('🍩 LUCKY! Doppelte Tickets in dieser Runde', '#ff8a00', 1800); }
+        if (luckyRound) { boost.lucky--; updateHud(); toast('🍩 LUCKY! Doppelte Tickets in dieser Runde', '#ff7a1a', 1800); }
         return true;
       } : undefined,
       // Jobs (Spülen) zahlen Münzen aus
       earn: (n) => { stats.plates += n; addCoins(n, 'Lohn'); },
-      // Laden
-      shop: machine.shop,
-      coins: () => coins,
-      owns: (it) => {
-        if (!isOnce(it) || !owned.has(it.id)) return false;
-        return it.effect === 'wear' && outfit[it.slot] === it.id ? 'WEARING' : 'OWNED';
-      },
-      // Figur malen (Klamottenladen, ARCADE PASS) + Status-Daten
-      avatar: ['clothes', 'suits'].includes(machine.shop?.goods) || machine.id === 'status' ? (g, x, y, sz) => drawAvatar(g, x, y, sz, outfit) : undefined,
+      // ARCADE PASS: Figur malen + Status-Daten
+      avatar: (g, x, y, sz) => drawAvatar(g, x, y, sz, outfit),
       status: getStatus,
-      buy: (it) => buyItem(it),
-      close: () => closeGame(true),
     });
   } catch (err) {
     console.error(err);
@@ -337,6 +334,111 @@ function closeGame(relock) {
   onGameClosed();
   if (relock && resumeWalking) resumeWalking();
   else showPause();
+}
+
+// ======================================================================
+//  Schau-Regal (showcase.js): Läden, Preis-Theke, Kleiderschrank, Wohnungs-Regal
+// ======================================================================
+let showcase = null;          // wird von init3D gebaut (braucht den Renderer)
+function openShowcase(cfg) {
+  if (inGame || !showcase) return;
+  inGame = true;
+  closeMap();
+  currentMachine = { id: 'showcase' };
+  if (controls?.isLocked) controls.unlock();
+  touchActive = false;
+  resetTouch();
+  touchUI.classList.add('hidden');
+  hud.classList.add('hidden');
+  promptEl.classList.add('hidden');
+  startScreen.classList.add('hidden');
+  showcase.open({ sound: beep, ...cfg }, () => closeGame(true));
+  stopGame = () => showcase.close();
+}
+const coinWallet = () => `COINS ${coins}`;
+// Puppe mit Outfit (zum Anprobieren)
+function outfitModel(o) {
+  const a = buildAvatar();
+  dressAvatar(a, o);
+  return a;
+}
+// Zustand eines Laden-Artikels: Text auf dem Knopf + kleiner Hinweis
+function itemState(it) {
+  if (it.effect === 'wear' && owned.has(it.id)) return outfit[it.slot] === it.id ? { label: 'Ausziehen', badge: 'TRÄGST DU' } : { label: 'Anziehen', badge: 'GEHÖRT DIR' };
+  if (isOnce(it) && owned.has(it.id)) return { label: null, badge: 'GEHÖRT DIR' };
+  if (it.effect === 'job') return { label: 'Job starten' };
+  return { label: it.price ? 'Kaufen' : 'Nehmen' };
+}
+function shopEntry(it) {
+  const wear = it.effect === 'wear';
+  return {
+    name: it.name,
+    desc: it.desc,
+    price: it.price ? `${it.price} COINS` : 'GRATIS',
+    avatar: wear,
+    model: wear ? () => outfitModel({ ...outfit, [it.slot]: it.id }) : () => itemModel(it),
+    state: () => itemState(it),
+    action: () => {
+      const r = buyItem(it);
+      // Puppe zeigt danach dein neues Outfit
+      return wear ? { ...r, rebuild: true } : r;
+    },
+  };
+}
+function openShop(shop) {
+  openShowcase({ title: shop.name, color: shop.sign, wallet: coinWallet, items: shop.items.map(shopEntry) });
+}
+
+// ---------- Preis-Theke: Tickets gegen Preise, dazu geheime Preise ----------
+function secretState() {
+  return {
+    party: load('arcade-party-found', false),
+    streak: load('arcade-daily', { streak: 0 }).streak || 0,
+    pizzas: stats.pizzas,
+    bowling: Number(storageFor('bowling').get()) || 0,
+    earned: stats.earned,
+  };
+}
+function prizeEntry(p, secret) {
+  const unlocked = !secret || p.check(secretState()) || myPrizes[p.name];
+  return {
+    name: p.name,
+    desc: unlocked ? p.desc : 'Geheimer Preis · ' + p.hint,
+    price: unlocked ? `${p.price} TICKETS` : '',
+    locked: !unlocked,
+    model: () => itemModel(p),
+    state: () => {
+      const n = myPrizes[p.name] || 0;
+      if (!unlocked) return { label: null, badge: 'GEHEIM' };
+      if (secret && n) return { label: null, badge: 'GEHÖRT DIR' };
+      return { label: 'Eintauschen', badge: n ? `${n}× IM REGAL` : (secret ? 'FREIGESCHALTET' : '') };
+    },
+    action: () => {
+      if (tickets < p.price) { beep(200, 0.2, 'sawtooth', 0.05); return { ok: false, msg: `Du brauchst ${p.price} Tickets – du hast ${tickets}.` }; }
+      tickets -= p.price;
+      myPrizes[p.name] = (myPrizes[p.name] || 0) + 1;
+      save('arcade-tickets', tickets);
+      save('arcade-prizes', myPrizes);
+      updateHud();
+      fanfare();
+      return { ok: true, msg: `${p.name} gehört jetzt dir – steht im Regal deiner Wohnung.` };
+    },
+  };
+}
+function openPrizes() {
+  openShowcase({
+    title: 'PRIZE COUNTER', color: '#ff2d95', wallet: () => `TICKETS ${tickets}`,
+    items: [...PRIZES.map((p) => prizeEntry(p, false)), ...SECRET_PRIZES.map((p) => prizeEntry(p, true))],
+  });
+}
+// Regal in der Wohnung: alle gewonnenen Preise anschauen
+function openMyShelf() {
+  const mine = [...PRIZES, ...SECRET_PRIZES].filter((p) => myPrizes[p.name]);
+  if (!mine.length) { toast('Dein Regal ist noch leer – tausch Tickets an der Preis-Theke in der Halle ein.', '#2dffc4', 3200); return; }
+  openShowcase({
+    title: 'MY PRIZES', color: '#2dffc4', wallet: () => `${prizeCount()} PREISE`,
+    items: mine.map((p) => ({ name: p.name, desc: p.desc, price: '', model: () => itemModel(p), state: () => ({ label: null, badge: `${myPrizes[p.name]}× ` }) })),
+  });
 }
 
 // ======================================================================
@@ -359,46 +461,46 @@ function buyItem(it) {
   if (it.effect === 'wear' && owned.has(it.id)) {
     const on = outfit[it.slot] !== it.id;
     wear(it, on);
-    return { ok: true, msg: on ? 'LOOKING GOOD!' : 'TAKEN OFF' };
+    return { ok: true, msg: on ? 'Steht dir!' : 'Ausgezogen.' };
   }
   if (it.effect === 'undress') {
     outfit = {};
     save('arcade-outfit', outfit);
     dressMannequin();
-    return { ok: true, msg: 'BACK TO BASICS!' };
+    return { ok: true, msg: 'Wieder ganz schlicht.' };
   }
-  if (once && owned.has(it.id)) return { ok: false, msg: 'YOU ALREADY HAVE IT' };
+  if (once && owned.has(it.id)) return { ok: false, msg: 'Hast du schon.' };
   if (it.effect === 'job') {
     if (it.job === 'pizza') {
-      if (job) return { ok: false, msg: 'FINISH YOUR DELIVERY FIRST!' };
+      if (job) return { ok: false, msg: 'Erst die aktuelle Pizza ausliefern!' };
       startJob();
-      return { ok: true, msg: 'GO GO GO! FOLLOW THE LIGHT', close: true };
+      return { ok: true, msg: 'Los! Folge dem Lichtstrahl.', close: true };
     }
     if (it.job === 'dishes') {
       // Laden schließen und gleich das Spül-Spiel öffnen
       setTimeout(() => { closeGame(true); setTimeout(() => openGame(DISHES), 60); }, 500);
-      return { ok: true, msg: 'GRAB A SPONGE!' };
+      return { ok: true, msg: 'Schnapp dir den Schwamm!' };
     }
   }
-  if (!spendCoins(it.price)) return { ok: false, msg: `NEED ${it.price} COINS (YOU HAVE ${coins})` };
+  if (!spendCoins(it.price)) return { ok: false, msg: `Du brauchst ${it.price} Münzen – du hast ${coins}.` };
   switch (it.effect) {
     case 'food':
-      setTimeout(() => toast(`${it.name}: ${YUM[Math.floor(Math.random() * YUM.length)]}`, '#ff8a00', 2000), 300);
-      return { ok: true, msg: 'ENJOY!' };
+      setTimeout(() => toast(`${it.name}: ${YUM[Math.floor(Math.random() * YUM.length)]}`, '#ff7a1a', 2000), 300);
+      return { ok: true, msg: 'Lass es dir schmecken.' };
     case 'speed':
       boost.speedUntil = Math.max(boost.speedUntil, performance.now()) + it.secs * 1000;
       updateHud();
-      return { ok: true, msg: `ZOOM! FASTER FOR ${it.secs}S` };
+      return { ok: true, msg: `${it.secs} Sekunden schneller unterwegs.` };
     case 'lucky':
       boost.lucky += it.games;
       updateHud();
-      return { ok: true, msg: `2X TICKETS: NEXT ${boost.lucky} GAMES` };
+      return { ok: true, msg: `Doppelte Tickets für die nächsten ${boost.lucky} Spiele.` };
     case 'party':
       setTimeout(() => startParty(it.secs, '🌈 RAINBOW SCOOP!'), 800);
-      return { ok: true, msg: 'TASTE THE RAINBOW!', close: true };
+      return { ok: true, msg: 'Regenbogen-Licht!', close: true };
     case 'tickets':
       addTickets(it.value);
-      return { ok: true, msg: `+${it.value} TICKETS!` };
+      return { ok: true, msg: `+${it.value} Tickets.` };
     case 'collect':
     case 'song':
     case 'wear':
@@ -408,17 +510,17 @@ function buyItem(it) {
       save('arcade-items', [...owned]);
       onGameClosed();
       updateHud();
-      if (it.effect === 'wear') { wear(it, true); return { ok: true, msg: 'YOURS FOREVER - LOOKING GOOD!' }; }
+      if (it.effect === 'wear') { wear(it, true); return { ok: true, msg: 'Gehört dir für immer – und du hast es gleich an.' }; }
       if (it.effect === 'pass') {
         setTimeout(() => toast(TOUCH ? '🪪 ARCADE PASS! Tipp oben auf 🪪, um deinen Status zu sehen.' : '🪪 ARCADE PASS! Drück P, um deinen Status zu sehen.', '#2b8cff', 4000), 800);
-        return { ok: true, msg: 'PRESS P ANYTIME!' };
+        return { ok: true, msg: TOUCH ? 'Oben auf den Pass-Knopf tippen, um deinen Status zu sehen.' : 'Drück P, um deinen Status zu sehen.' };
       }
-      if (it.effect === 'magnet') return { ok: true, msg: 'COINS COME TO YOU NOW!' };
+      if (it.effect === 'magnet') return { ok: true, msg: 'Münzen kommen jetzt zu dir.' };
       if (it.effect === 'song') {
-        setTimeout(() => { jukebox.playName(it.song); toast(`♪ ${it.song} – jetzt auch in der Jukebox!`, '#7c4dff', 3000); }, 300);
-        return { ok: true, msg: 'NEW SONG UNLOCKED!' };
+        setTimeout(() => { jukebox.playName(it.song); toast(`♪ ${it.song} – jetzt auch in der Jukebox!`, '#8a3dff', 3000); }, 300);
+        return { ok: true, msg: 'Neuer Song in der Jukebox!' };
       }
-      return { ok: true, msg: 'ADDED TO YOUR COLLECTION!' };
+      return { ok: true, msg: 'Neu in deiner Sammlung.' };
   }
   return { ok: false, msg: '???' };
 }
@@ -462,7 +564,7 @@ function getStatus() {
   return {
     rank: RANKS[r][1], next: next?.[1], xp, progress,
     rows: [
-      ['COINS', coins, '#ffd23f'], ['TICKETS', tickets, '#ffe600'], ['PRIZES', prizeCount(), '#39ff14'],
+      ['COINS', coins, '#ffd23f'], ['TICKETS', tickets, '#ffc23d'], ['PRIZES', prizeCount(), '#2dffc4'],
       ['PLAYTIME', mins >= 60 ? `${Math.floor(mins / 60)}H ${mins % 60}M` : `${mins}M`],
       ['ROUNDS PLAYED', stats.rounds], ['COINS EARNED', stats.earned], ['COINS SPENT', stats.spent],
       ['PIZZAS DELIVERED', stats.pizzas], ['PLATES WASHED', stats.plates],
@@ -474,36 +576,44 @@ function getStatus() {
     stuff: [
       ['CLOTHES', have(count((i) => i.effect === 'wear')), '#ff4fa3'],
       ['WEARING', Object.keys(outfit).length ? Object.values(outfit).length + ' ITEMS' : 'BASICS', '#ff4fa3'],
-      ['TOYS + COMICS', have(count((i) => i.effect === 'collect')), '#ff8a00'],
-      ['RECORDS', have(count((i) => i.effect === 'song')), '#7c4dff'],
+      ['TOYS + COMICS', have(count((i) => i.effect === 'collect')), '#ff7a1a'],
+      ['RECORDS', have(count((i) => i.effect === 'song')), '#8a3dff'],
       ['GADGETS', have(count((i) => i.effect === 'pass' || i.effect === 'magnet')), '#2b8cff'],
-      ['PRIZES WON', prizeCount(), '#39ff14'],
-      ['PARTY MODE', load('arcade-party-found', false) ? 'FOUND!' : '???', '#39ff14'],
+      ['PRIZES WON', prizeCount(), '#2dffc4'],
+      ['PARTY MODE', load('arcade-party-found', false) ? 'FOUND!' : '???', '#2dffc4'],
       ['MEMBER SINCE', new Date(stats.since).toLocaleDateString('de-DE')],
     ],
   };
 }
 // Kleiderschrank (Taste I / 👕-Knopf): alle gekauften Klamotten, direkt an- und ausziehen
-const SLOT_NAME = { hat: 'HAT', glasses: 'GLASSES', top: 'TOP', shoes: 'SHOES' };
+const SLOT_NAME = { hat: 'Kopf', glasses: 'Brille', top: 'Oberteil', shoes: 'Schuhe' };
 function openWardrobe() {
   if (inGame) return;
-  const mine = Object.values(ITEMS)
+  const mine = () => Object.values(ITEMS)
     .filter((it) => it.effect === 'wear' && owned.has(it.id))
     .sort((a, b) => Object.keys(SLOT_NAME).indexOf(a.slot) - Object.keys(SLOT_NAME).indexOf(b.slot));
-  if (!mine.length) {
+  if (!mine().length) {
     beep(200, 0.2, 'sawtooth', 0.05);
-    toast('👕 Dein Kleiderschrank ist noch leer – kauf Klamotten bei THREADS oder SUITS!', '#ff4fa3', 3200);
+    toast('Dein Kleiderschrank ist noch leer – kauf Klamotten bei THREADS oder SUITS.', '#ff2d95', 3200);
     return;
   }
-  const items = [
-    ...mine.map((it) => ({ ...it, desc: SLOT_NAME[it.slot] + (it.look === 'suit' ? ' (SUIT)' : '') })),
-    { id: 'undress', name: 'TAKE OFF ALL', price: 0, tag: 'RESET', desc: 'BACK TO BASICS', effect: 'undress' },
+  const build = () => [
+    ...mine().map((it) => ({
+      ...shopEntry(it),
+      desc: SLOT_NAME[it.slot] + (it.look === 'suit' ? ' · Anzug' : ''),
+      price: '',
+      // Puppe zeigt: so siehst du aus, wenn du das (nicht mehr) anhast
+      model: () => outfitModel(outfit[it.slot] === it.id ? outfit : { ...outfit, [it.slot]: it.id }),
+      action: () => ({ ...buyItem(it), rebuild: build }),
+    })),
+    {
+      name: 'ALLES AUSZIEHEN', desc: 'Zurück zum schlichten Look.', price: '', avatar: true,
+      model: () => outfitModel({}),
+      state: () => ({ label: Object.keys(outfit).length ? 'Ausziehen' : null }),
+      action: () => ({ ...buyItem({ effect: 'undress' }), rebuild: build }),
+    },
   ];
-  openGame({
-    id: 'wardrobe', title: 'WARDROBE', color: '#ff4fa3', cost: 0,
-    shop: { name: 'WARDROBE', sign: '#ff4fa3', goods: 'clothes', items, hint: 'UP/DOWN + SPACE = WEAR' },
-    load: () => import('./games/shop.js'),
-  });
+  openShowcase({ title: 'WARDROBE', color: '#ff2d95', wallet: () => { const n = Object.keys(outfit).length; return n ? `TRÄGST ${n} TEIL${n > 1 ? 'E' : ''}` : 'NICHTS AN'; }, items: build() });
 }
 wardrobeBtn.addEventListener('click', () => openWardrobe());
 
@@ -596,7 +706,7 @@ if (webglAvailable()) {
 // ======================================================================
 async function init3D() {
   // Schrift laden, damit die Automaten-Bildschirme richtig aussehen
-  try { await document.fonts.load(`20px ${FONT}`); } catch { /* egal */ }
+  try { await Promise.all([`20px ${FONT}`, '800 20px Orbitron', '600 20px Rajdhani', '700 20px Rajdhani'].map((f) => document.fonts.load(f))); } catch { /* egal */ }
 
   // Handy/Tablet: ohne Kantenglättung und mit etwas geringerer Auflösung – spart Akku,
   // läuft flüssiger. Die Auflösung passt sich unten automatisch an (wenn es ruckelt).
@@ -672,7 +782,6 @@ async function init3D() {
     hud.classList.remove('hidden');
   });
   controls.addEventListener('unlock', () => {
-    crosshair.classList.add('hidden');
     promptEl.classList.add('hidden');
     for (const k in keys) keys[k] = false;
     if (!inGame) showPause();
@@ -681,6 +790,21 @@ async function init3D() {
   const world = buildWorld(scene, renderer);
   const cabinets = placeMachines(scene);
   const solids = [...world.colliders, ...cabinets.map((c) => c.box)];
+
+  // Alles, was sich nie bewegt, zu wenigen großen Teilen zusammenkleben (bake.js) → läuft flüssiger.
+  // Vorher kurz "probe-abspielen", damit bewegte Dinge (Autos, Discokugel, Münzen …) einzeln bleiben.
+  world.fx.openHome(true);
+  world.spots.filter((s) => s.id === 'pinball').forEach((s) => world.fx.pinball(s.index));
+  const far = { x: 9999, z: 9999 };
+  const baked = bakeStatic(scene, (i) => {
+    const party = i > 90;
+    world.update(i * 0.05, 0.05, { player: far, beat: i % 2, songName: '', party, coinReach: 0 });
+    for (const m of world.pulse) m.color.setScalar(0.8 + 0.2 * Math.sin(i * 0.15));
+  }, 200);
+  world.update(20, 0.05, { player: far, beat: 0, songName: '', party: false, coinReach: 0 });
+  console.info('bake:', baked);
+
+  showcase = createShowcase(renderer);
 
   // Karte (Taste M / 🗺-Knopf)
   const map = createMap(world);
@@ -710,11 +834,11 @@ async function init3D() {
       adminFlags[k] = v;
       save('arcade-admin-flags', adminFlags);
       updateHud();
-      toast(`🛠 ${k === 'free' ? 'Gratis spielen' : 'Turbo'}: ${v ? 'AN' : 'AUS'}`, '#ff8a00', 1600);
+      toast(`🛠 ${k === 'free' ? 'Gratis spielen' : 'Turbo'}: ${v ? 'AN' : 'AUS'}`, '#ff7a1a', 1600);
     },
     giveCoins: (n) => addCoins(n, '(Admin)', false),
-    setCoins: (n) => { coins = n; save('arcade-coins', coins); updateHud(); toast(`🛠 Münzen: ${n}`, '#ff8a00', 1400); },
-    giveTickets: (n) => { tickets += n; save('arcade-tickets', tickets); updateHud(); drawFame(); toast(`+${n} 🎟 (Admin)`, '#ffe600', 1400); },
+    setCoins: (n) => { coins = n; save('arcade-coins', coins); updateHud(); toast(`🛠 Münzen: ${n}`, '#ff7a1a', 1400); },
+    giveTickets: (n) => { tickets += n; save('arcade-tickets', tickets); updateHud(); drawFame(); toast(`+${n} 🎟 (Admin)`, '#ffc23d', 1400); },
     unlockAll: () => {
       for (const it of Object.values(ITEMS)) if (isOnce(it)) owned.add(it.id);
       owned.add('home');
@@ -722,7 +846,7 @@ async function init3D() {
       world.fx.openHome(true);
       updateHud();
       drawFame();
-      toast('🔓 Alles freigeschaltet: Klamotten, Sammlung, Schallplatten, Gadgets, Wohnung', '#39ff14', 2600);
+      toast('🔓 Alles freigeschaltet: Klamotten, Sammlung, Schallplatten, Gadgets, Wohnung', '#2dffc4', 2600);
     },
     party: () => startParty(45, '🛠 ADMIN PARTY! 🎉'),
     status: () => openStatus(true),
@@ -732,7 +856,7 @@ async function init3D() {
       resumeWalking();
       toast(`📍 ${tg.name}`, '#00e5ff', 1400);
     },
-    toast: (t) => toast(t, '#ff8a00'),
+    toast: (t) => toast(t, '#ff7a1a'),
     reset: () => {
       for (const k of Object.keys(localStorage)) if (k.startsWith('arcade-') && k !== 'arcade-admin-pin') localStorage.removeItem(k);
       location.reload();
@@ -751,35 +875,18 @@ async function init3D() {
       beep(3136, 0.4, 'sine', 0.03);
       toast(pick(['🔔 DING! Niemand da – alle sind am Spielen.', '🔔 DING! „Bin gleich da!“', '🔔 DING DING DING!']), '#00e5ff');
     },
-    snack: () => { clunk(); toast(pick(SNACKS) + '!', '#ff8a00'); },
+    snack: () => { clunk(); toast(pick(SNACKS) + '!', '#ff7a1a'); },
     drink: () => { clunk(); setTimeout(() => beep(900, 0.3, 'sine', 0.03), 450); toast(pick(DRINKS) + '!', '#00e5ff'); },
     kiosk: () => {
       for (let i = 0; i < 4; i++) setTimeout(() => beep(1200, 0.03, 'square', 0.03), i * 70);
-      toast(`🎟 Du hast ${tickets} Tickets · 🏆 ${prizeCount()} Preise`, '#ff8a00', 3000);
+      toast(`🎟 Du hast ${tickets} Tickets · 🏆 ${prizeCount()} Preise`, '#ff7a1a', 3000);
     },
-    prizes: () => {
-      const prize = PRIZES.find((p) => p.price <= tickets);
-      if (!prize) {
-        const cheapest = PRIZES[PRIZES.length - 1];
-        beep(200, 0.2, 'sawtooth');
-        toast(`Noch zu wenig Tickets – ${cheapest.name} kostet ${cheapest.price} 🎟`, '#ff3b3b', 3000);
-        return;
-      }
-      tickets -= prize.price;
-      myPrizes[prize.name] = (myPrizes[prize.name] || 0) + 1;
-      save('arcade-tickets', tickets);
-      save('arcade-prizes', myPrizes);
-      updateHud();
-      drawFame();
-      fanfare();
-      confetti();
-      toast(`🏆 ${prize.name} gewonnen! (−${prize.price} 🎟)`, '#39ff14', 3200);
-    },
+    prizes: () => openPrizes(),
     claw: () => openGame(PROP_GAMES.claw),
     hockey: () => openGame(PROP_GAMES.hockey),
     jukebox: () => {
       const name = jukebox.next();
-      toast(name ? `♪ ${name}` : '♪ Musik aus', '#ffe600');
+      toast(name ? `♪ ${name}` : '♪ Musik aus', '#ffc23d');
     },
     // Flipper: eine Kugel spielen – Zufallspunkte, ab und zu ein Ticket
     pinball: (spot) => {
@@ -790,7 +897,7 @@ async function init3D() {
       for (let i = 0; i < 10; i++) setTimeout(() => beep(400 + Math.random() * 900, 0.05, 'square', 0.04), i * 180);
       setTimeout(() => {
         const t = Math.floor(pts / 40000);
-        toast(`🎱 ${pts.toLocaleString('de-DE')} Punkte!` + (pts > 100000 ? ' REPLAY!' : ''), '#7c4dff', 2600);
+        toast(`🎱 ${pts.toLocaleString('de-DE')} Punkte!` + (pts > 100000 ? ' REPLAY!' : ''), '#8a3dff', 2600);
         if (t > 0) addTickets(t);
       }, 2000);
     },
@@ -801,7 +908,7 @@ async function init3D() {
       const hit = Math.random() < 0.55;
       const started = world.fx.shoot(spot.index, hit, (ok) => {
         if (ok) { beep(1046, 0.08, 'square', 0.06); setTimeout(() => beep(1568, 0.12, 'square', 0.06), 90); addTickets(1); }
-        else { beep(180, 0.2, 'triangle', 0.08); toast(pick(['KNAPP DANEBEN!', 'AM RING ABGEPRALLT!', 'FAST!']), '#ff8a00', 1400); }
+        else { beep(180, 0.2, 'triangle', 0.08); toast(pick(['KNAPP DANEBEN!', 'AM RING ABGEPRALLT!', 'FAST!']), '#ff7a1a', 1400); }
       });
       if (started) beep(300, 0.05, 'sine', 0.05);
     },
@@ -809,8 +916,7 @@ async function init3D() {
     shop: (spot) => {
       beep(1318, 0.12, 'sine', 0.06);
       setTimeout(() => beep(988, 0.25, 'sine', 0.06), 140);
-      const shop = SHOPS.find((s) => s.name === spot.shop);
-      openGame({ id: 'shop-' + shop.name, title: shop.name, color: shop.sign, cost: 0, shop, load: () => import('./games/shop.js') });
+      openShop(SHOPS.find((s) => s.name === spot.shop));
     },
     bowling: () => openGame(PROP_GAMES.bowling),
     // Wohnung in HOUSE 7: einmal kaufen, dann geht die Tür auf
@@ -825,10 +931,7 @@ async function init3D() {
       toast('🏠 Die Wohnung gehört jetzt dir! Komm rein.', '#ffd27a', 3200);
     },
     wardrobe: () => openWardrobe(),
-    shelf: () => {
-      const n = prizeCount();
-      toast(n ? `🏆 Dein Regal: ${Object.entries(myPrizes).map(([k, v]) => `${v}× ${k}`).join(', ')}` : '🏆 Noch leer – tausch Tickets an der Preis-Theke in der Halle ein!', '#39ff14', 3500);
-    },
+    shelf: () => openMyShelf(),
     bed: () => {
       const now = Date.now();
       const next = load('arcade-sleep', 0);
@@ -848,11 +951,11 @@ async function init3D() {
     // Sofa: unter den Kissen liegt manchmal Kleingeld
     sofa: () => {
       const now = performance.now();
-      if (now < sofaNext) { toast('Da ist nur noch Krümel… 🍪 Schau später nochmal.', '#7c4dff', 2000); return; }
+      if (now < sofaNext) { toast('Da ist nur noch Krümel… 🍪 Schau später nochmal.', '#8a3dff', 2000); return; }
       sofaNext = now + 90000;
       const n = pick([0, 1, 1, 2, 2, 3]);
       if (n) addCoins(n, 'unter dem Kissen!');
-      else toast(pick(['Ein alter Kaugummi. Igitt! 🤢', 'Eine Socke?! 🧦', 'Ein Popcorn-Krümel. 🍿']), '#7c4dff', 2200);
+      else toast(pick(['Ein alter Kaugummi. Igitt! 🤢', 'Eine Socke?! 🧦', 'Ein Popcorn-Krümel. 🍿']), '#8a3dff', 2200);
     },
   };
 
@@ -888,7 +991,7 @@ async function init3D() {
       a.href = strip.toDataURL('image/png');
       a.download = 'arcade-photo.png';
       a.click();
-      toast('📸 KLICK! Foto gespeichert (arcade-photo.png)', '#ff2bd6', 3000);
+      toast('📸 KLICK! Foto gespeichert (arcade-photo.png)', '#ff2d95', 3000);
     }, 1200);
   }
   function makePhotoStrip(src) {
@@ -899,7 +1002,7 @@ async function init3D() {
     g.fillStyle = '#fff';
     g.fillRect(0, 0, c.width, c.height);
     g.drawImage(src, 40, 40, 640, 640);
-    g.strokeStyle = '#ff2bd6';
+    g.strokeStyle = '#ff2d95';
     g.lineWidth = 10;
     g.strokeRect(40, 40, 640, 640);
     g.textAlign = 'center';
@@ -907,7 +1010,7 @@ async function init3D() {
     g.font = `40px ${FONT}`;
     g.fillText('NEON ALLEY', 360, 770);
     g.font = `18px ${FONT}`;
-    g.fillStyle = '#ff2bd6';
+    g.fillStyle = '#ff2d95';
     g.fillText(new Date().toLocaleDateString('de-DE') + '  ·  GAME ON!', 360, 830);
     return c;
   }
@@ -930,9 +1033,9 @@ async function init3D() {
         const v = storageFor(m.id).get();
         return { title: m.title, value: v === null ? '---' : `${v}${m.unit || ''}`, color: m.color };
       }),
-      { title: 'TICKETS', value: String(tickets), color: '#ffe600' },
-      { title: 'PRIZES', value: String(prizeCount()), color: '#39ff14' },
-      { title: 'COLLECTION', value: `${[...owned].filter((id) => ['collect', 'song'].includes(ITEMS[id]?.effect)).length}/${SHOPS.reduce((n, sh) => n + sh.items.filter((i) => i.effect === 'collect' || i.effect === 'song').length, 0)}`, color: '#ff8a00' },
+      { title: 'TICKETS', value: String(tickets), color: '#ffc23d' },
+      { title: 'PRIZES', value: String(prizeCount()), color: '#2dffc4' },
+      { title: 'COLLECTION', value: `${[...owned].filter((id) => ['collect', 'song'].includes(ITEMS[id]?.effect)).length}/${SHOPS.reduce((n, sh) => n + sh.items.filter((i) => i.effect === 'collect' || i.effect === 'song').length, 0)}`, color: '#ff7a1a' },
     ]);
   }
   world.fx.openHome(owned.has('home'));
@@ -948,7 +1051,7 @@ async function init3D() {
     const secs = Math.round(12 + dist / 3.2);                  // weiter weg = mehr Zeit
     job = { target, until: performance.now() + secs * 1000, secs, dist };
     world.fx.beacon(target);
-    setTimeout(() => toast(`🍕 Bring die Pizza zu: ${target.name} (${secs}s) – folge dem Lichtstrahl!`, '#ff8a00', 3500), 900);
+    setTimeout(() => toast(`🍕 Bring die Pizza zu: ${target.name} (${secs}s) – folge dem Lichtstrahl!`, '#ff7a1a', 3500), 900);
     updateHud();
   };
   function updateJob() {
@@ -1125,9 +1228,9 @@ async function init3D() {
     }
     if (nearest) {
       promptEl.innerHTML = TOUCH
-        ? `<b>▶</b> ${nearest.label}`
-        : `<b>E</b> – ${nearest.label}`;
-      promptEl.style.borderColor = nearest.color;
+        ? `<b>▶</b>${nearest.label}`
+        : `<b>E</b>${nearest.label}`;
+      promptEl.style.borderLeft = `3px solid ${nearest.color}`;
       promptEl.classList.remove('hidden');
     } else {
       promptEl.classList.add('hidden');
@@ -1181,6 +1284,8 @@ async function init3D() {
     const dt = Math.min(rawDt, 0.05);
     const t = clock.elapsedTime;
 
+    // Schau-Regal offen: nur das kleine Regal zeichnen
+    if (showcase.active) { showcase.render(dt); return; }
     // Während ein Minispiel offen ist, steht die Halle still – spart Akku auf dem Handy
     if (inGame) {
       if (frozen) return;
@@ -1193,11 +1298,10 @@ async function init3D() {
     if (controls.isLocked || touchActive) {
       let f = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0);
       let r = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0);
-      let run = keys.ShiftLeft || keys.ShiftRight ? 1.7 : 1;
+      const run = 1;                                  // (kein Sprinten mehr – gleichmäßiges Tempo)
       if (touchActive && (stick.x || stick.y)) {
         f = -stick.y;
         r = stick.x;
-        run = Math.hypot(f, r) > 0.9 ? 1.4 : 1;   // Joystick ganz raus = schneller
       }
       const len = Math.max(1, Math.hypot(f, r));
       const pos = P;
@@ -1271,113 +1375,179 @@ async function init3D() {
 // ======================================================================
 //  Automaten
 // ======================================================================
+// Bildschirm-Bild: Titel, Highscore-Zeile, blinkendes INSERT COIN (texOn/texOff wechseln sich ab)
 function screenTexture(machine, on) {
+  const W = 320, H = 248;                        // gleiches Seitenverhältnis wie der Bildschirm (0,8 × 0,62 m)
   const c = document.createElement('canvas');
-  c.width = 256;
-  c.height = 200;
+  c.width = W;
+  c.height = H;
   const g = c.getContext('2d');
-  g.fillStyle = '#000';
-  g.fillRect(0, 0, 256, 200);
-
+  const grd = g.createRadialGradient(W / 2, H / 2, 20, W / 2, H / 2, W * 0.7);
+  grd.addColorStop(0, '#10101c');
+  grd.addColorStop(1, '#020205');
+  g.fillStyle = grd;
+  g.fillRect(0, 0, W, H);
   g.textAlign = 'center';
+  // kleine Pixel-Deko in der Spielfarbe
   g.fillStyle = machine.color;
+  g.globalAlpha = 0.35;
+  for (let i = 0; i < 14; i++) g.fillRect(20 + i * 21, 30 + ((i * 7) % 3) * 6, 10, 10);
+  g.globalAlpha = 1;
   g.shadowColor = machine.color;
-  g.shadowBlur = 14;
-  let size = 28;
+  g.shadowBlur = 16;
+  let size = 34;
   do {
     g.font = `${size}px ${FONT}`;
     size -= 2;
-  } while (g.measureText(machine.title).width > 220 && size > 10);
-  g.fillText(machine.title, 128, 90);
-
-  if (on) {
-    g.shadowBlur = 0;
-    g.fillStyle = '#fff';
-    g.font = `11px ${FONT}`;
-    g.fillText(machine.load ? (TOUCH ? 'TAP TO PLAY' : 'PRESS E') : 'COMING SOON', 128, 145);
-  }
-
-  // Scanlines für Röhren-Look
+  } while (g.measureText(machine.title).width > 270 && size > 10);
+  g.fillText(machine.title, W / 2, 118);
   g.shadowBlur = 0;
-  g.fillStyle = 'rgba(255,255,255,0.05)';
-  for (let y = 0; y < 200; y += 4) g.fillRect(0, y, 256, 1);
-
+  g.fillStyle = 'rgba(255,255,255,0.55)';
+  g.font = `10px ${FONT}`;
+  g.fillText('HI-SCORE  ' + String(Math.floor(Math.random() * 90000) + 10000), W / 2, 158);
+  if (on) {
+    g.fillStyle = '#ffc23d';
+    g.font = `12px ${FONT}`;
+    g.fillText(machine.load ? (TOUCH ? 'TAP TO PLAY' : 'INSERT COIN') : 'COMING SOON', W / 2, 205);
+  }
+  // Scanlines + dunkle Ecken (Röhren-Look)
+  g.fillStyle = 'rgba(0,0,0,0.25)';
+  for (let y = 0; y < H; y += 3) g.fillRect(0, y, W, 1);
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
 
+// Titelschild oben (leuchtet von hinten)
+function marqueeTexture(machine) {
+  const c = document.createElement('canvas');
+  c.width = 512;
+  c.height = 120;
+  const g = c.getContext('2d');
+  const grd = g.createLinearGradient(0, 0, 0, 120);
+  grd.addColorStop(0, '#16131f');
+  grd.addColorStop(1, '#07060b');
+  g.fillStyle = grd;
+  g.fillRect(0, 0, 512, 120);
+  g.fillStyle = machine.color;
+  g.fillRect(0, 0, 512, 4);
+  g.fillRect(0, 116, 512, 4);
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.font = `800 64px Orbitron, sans-serif`;
+  g.shadowColor = machine.color;
+  for (const b of [28, 10, 0]) { g.shadowBlur = b; g.fillStyle = b ? machine.color : '#fff'; g.fillText(machine.title, 256, 62); }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+// Seitenprofil eines Automaten (z = nach vorne, y = hoch). Alle Automaten teilen sich diese Form.
+const CAB_PROFILE = [
+  [-0.45, 0], [0.42, 0], [0.42, 0.92], [0.52, 1.0], [0.5, 1.06], [0.27, 1.13],    // Fuß, Front, Bedienfeld
+  [0.12, 1.78], [0.3, 1.86], [0.3, 2.16], [-0.45, 2.16],                          // Bildschirm, Titelschild, Dach
+];
+const CAB_W = 1.2;
+let cabGeo = null;
+const cabMats = new Map();
+const cabMat = (key, make) => { if (!cabMats.has(key)) cabMats.set(key, make()); return cabMats.get(key); };
+
 function buildCabinet(machine) {
   const group = new THREE.Group();
   const color = new THREE.Color(machine.color);
-
-  // Gehäuse
-  const body = new THREE.Mesh(
-    new THREE.BoxGeometry(1.3, 1.9, 1.0),
-    new THREE.MeshStandardMaterial({ color: 0x15101f, roughness: 0.6 })
-  );
-  body.position.y = 0.95;
+  // Gehäuse: das Profil wird einmal über die ganze Breite "ausgestanzt" (eine Form für alle)
+  if (!cabGeo) {
+    const shape = new THREE.Shape(CAB_PROFILE.map(([z, y]) => new THREE.Vector2(z, y)));
+    cabGeo = {
+      body: new THREE.ExtrudeGeometry(shape, { depth: CAB_W, bevelEnabled: false }),
+      side: new THREE.ExtrudeGeometry(shape, { depth: 0.04, bevelEnabled: true, bevelSize: 0.012, bevelThickness: 0.01, bevelSegments: 1 }),
+    };
+    // Profil liegt in x/y – drehen, damit es in z/y liegt
+    for (const geo of Object.values(cabGeo)) geo.rotateY(-Math.PI / 2);
+  }
+  const bodyMat = cabMat('body', () => new THREE.MeshStandardMaterial({ color: 0x121019, roughness: 0.5, metalness: 0.2 }));
+  const body = new THREE.Mesh(cabGeo.body, bodyMat);
+  body.position.x = CAB_W / 2;
   group.add(body);
-
-  // leuchtende Seitenteile
-  const sideMat = new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.4 });
-  for (const x of [-0.67, 0.67]) {
-    const side = new THREE.Mesh(new THREE.BoxGeometry(0.04, 1.9, 1.0), sideMat);
-    side.position.set(x, 0.95, 0);
+  // Seitenwände: schwarz glänzend, Kante leuchtet in der Spielfarbe
+  const sideMat = cabMat('side', () => new THREE.MeshStandardMaterial({ color: 0x07060a, roughness: 0.25, metalness: 0.4 }));
+  const edgeMat = cabMat('edge' + machine.color, () => new THREE.MeshBasicMaterial({ color }));
+  for (const sx of [-1, 1]) {
+    const side = new THREE.Mesh(cabGeo.side, sideMat);
+    side.position.x = sx > 0 ? CAB_W / 2 + 0.04 : -CAB_W / 2;
     group.add(side);
+    // Leuchtkante entlang der Vorderseite (Fuß → Bedienfeld → Bildschirm → Schild)
+    for (let i = 1; i < 8; i++) {
+      const [z1, y1] = CAB_PROFILE[i], [z2, y2] = CAB_PROFILE[i + 1];
+      const len = Math.hypot(z2 - z1, y2 - y1);
+      const seg = new THREE.Mesh(new THREE.BoxGeometry(0.018, len, 0.018), edgeMat);
+      seg.position.set(sx * (CAB_W / 2 + 0.03), (y1 + y2) / 2, (z1 + z2) / 2 + 0.012);
+      seg.rotation.x = Math.atan2(z2 - z1, y2 - y1);
+      group.add(seg);
+    }
   }
 
-  // Bildschirm
+  // Bildschirm: liegt genau in der schrägen Front (zwischen Bedienfeld und Schild)
+  const [zb, yb] = CAB_PROFILE[5], [zt, yt] = CAB_PROFILE[6];
+  const tilt = Math.atan2(zb - zt, yt - yb);           // wie weit der Bildschirm nach hinten kippt
+  const mid = [(zb + zt) / 2, (yb + yt) / 2];
+  const nz = Math.cos(tilt), ny = Math.sin(tilt);      // Richtung "aus dem Bildschirm heraus"
+  const bezel = new THREE.Mesh(new THREE.PlaneGeometry(1.02, 0.62), cabMat('bezel', () => new THREE.MeshBasicMaterial({ color: 0x020203 })));
+  bezel.position.set(0, mid[1] + ny * 0.004, mid[0] + nz * 0.004);
+  bezel.rotation.x = -tilt;
+  group.add(bezel);
   const texOn = screenTexture(machine, true);
   const texOff = screenTexture(machine, false);
   const screenMat = new THREE.MeshBasicMaterial({ map: texOn });
-  const screen = new THREE.Mesh(new THREE.PlaneGeometry(1.0, 0.78), screenMat);
-  screen.position.set(0, 1.5, 0.51);
-  screen.rotation.x = -0.15;
+  screenMat.userData.live = true;
+  const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.76, 0.59), screenMat);
+  screen.position.set(0, mid[1] + ny * 0.008, mid[0] + nz * 0.008);
+  screen.rotation.x = -tilt;
   group.add(screen);
 
-  // Bedienfeld
-  const panel = new THREE.Mesh(
-    new THREE.BoxGeometry(1.3, 0.12, 0.45),
-    new THREE.MeshStandardMaterial({ color: 0x241a38, roughness: 0.5 })
-  );
-  panel.position.set(0, 1.05, 0.65);
-  panel.rotation.x = 0.25;
+  // Titelschild oben
+  const marquee = new THREE.Mesh(new THREE.PlaneGeometry(CAB_W, 0.29), new THREE.MeshBasicMaterial({ map: marqueeTexture(machine) }));
+  marquee.position.set(0, 2.01, 0.302);
+  group.add(marquee);
+
+  // Bedienfeld: Joystick + Knöpfe auf der schrägen Fläche
+  const [zp1, yp1] = CAB_PROFILE[4], [zp2, yp2] = CAB_PROFILE[5];
+  const pTilt = Math.atan2(yp2 - yp1, zp1 - zp2);
+  const panel = new THREE.Group();
+  panel.position.set(0, (yp1 + yp2) / 2, (zp1 + zp2) / 2);
+  panel.rotation.x = pTilt;
   group.add(panel);
-
-  // Joystick
-  const stick = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.02, 0.02, 0.16),
-    new THREE.MeshStandardMaterial({ color: 0x222222 })
-  );
-  stick.position.set(-0.3, 1.18, 0.65);
-  group.add(stick);
-  const ball = new THREE.Mesh(
-    new THREE.SphereGeometry(0.05, 16, 12),
-    new THREE.MeshStandardMaterial({ color: 0xff3b3b, roughness: 0.3 })
-  );
-  ball.position.set(-0.3, 1.27, 0.65);
-  group.add(ball);
-
-  // Knöpfe
-  const btnColors = [NEON.yellow, NEON.cyan, NEON.pink];
-  btnColors.forEach((c, i) => {
-    const btn = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.045, 0.045, 0.04, 16),
-      new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 0.5 })
-    );
-    btn.position.set(0.1 + i * 0.14, 1.13, 0.62 + (i % 2) * 0.06);
-    btn.rotation.x = 0.25;
-    group.add(btn);
+  const dark = cabMat('stick', () => new THREE.MeshStandardMaterial({ color: 0x18161f, roughness: 0.3, metalness: 0.6 }));
+  const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.11, 8), dark);
+  stick.position.set(-0.28, 0.055, 0);
+  panel.add(stick);
+  const knob = new THREE.Mesh(new THREE.SphereGeometry(0.038, 16, 12), cabMat('knob' + machine.color, () => new THREE.MeshStandardMaterial({ color, roughness: 0.25 })));
+  knob.position.set(-0.28, 0.12, 0);
+  panel.add(knob);
+  const btnMat = cabMat('btn' + machine.color, () => new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.6, roughness: 0.3 }));
+  const btnW = cabMat('btnw', () => new THREE.MeshStandardMaterial({ color: 0xf2f2f6, emissive: 0xffffff, emissiveIntensity: 0.25, roughness: 0.3 }));
+  [[0.02, 0.02], [0.12, 0.04], [0.22, 0.02], [0.07, -0.05], [0.17, -0.03]].forEach(([x, z], i) => {
+    const b = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.025, 16), i < 3 ? btnMat : btnW);
+    b.position.set(x, 0.012, z);
+    panel.add(b);
   });
 
-  // Leuchtkasten oben
-  const marquee = new THREE.Mesh(
-    new THREE.BoxGeometry(1.3, 0.35, 0.3),
-    new THREE.MeshBasicMaterial({ color })
-  );
-  marquee.position.set(0, 2.08, 0.35);
-  group.add(marquee);
+  // Münzeinwurf vorne unten
+  const coinDoor = new THREE.Mesh(new THREE.PlaneGeometry(0.34, 0.3), dark);
+  coinDoor.position.set(0, 0.62, 0.422);
+  group.add(coinDoor);
+  for (const x of [-0.07, 0.07]) {
+    const slot = new THREE.Mesh(new THREE.PlaneGeometry(0.05, 0.08), cabMat('slot', () => new THREE.MeshBasicMaterial({ color: 0xff3355 })));
+    slot.position.set(x, 0.66, 0.424);
+    group.add(slot);
+  }
+  // leichtes Leuchten der Spielfarbe auf den Boden vor dem Automaten
+  const floorGlow = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 0.9), cabMat('glow' + machine.color, () => new THREE.MeshBasicMaterial({
+    color, transparent: true, opacity: 0.12, blending: THREE.AdditiveBlending, depthWrite: false,
+  })));
+  floorGlow.rotation.x = -Math.PI / 2;
+  floorGlow.position.set(0, 0.006, 0.85);
+  group.add(floorGlow);
 
   return { group, screenMat, texOn, texOff };
 }
