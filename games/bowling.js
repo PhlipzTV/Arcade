@@ -144,7 +144,8 @@ export function start(canvas, { color, best, sound, tickets, pay }) {
           }
         }
       }
-      if (ball.y < -20) ball = null;
+      // Kugel raus oder liegen geblieben → Wurf vorbei
+      if (ball.y < -20 || ball.y > H + 20 || Math.hypot(ball.vx, ball.vy) < 40) ball = null;
     }
     // Pins untereinander
     for (const p of pins) {

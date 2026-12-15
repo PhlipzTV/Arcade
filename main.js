@@ -254,6 +254,7 @@ let inGame = false;
 let stopGame = null;
 let currentMachine = null;
 let touchActive = false;     // Handy: gerade in der Halle unterwegs?
+let closeMap = () => {};     // wird von init3D gesetzt: Karte zumachen
 let resumeWalking = null;    // wird von init3D gesetzt: zurück in die Halle
 let resetTouch = () => {};   // wird von init3D gesetzt: Joystick loslassen
 let openToken = 0;           // zählt Spiel-Starts, damit ein altes Laden kein Spiel doppelt startet
@@ -262,6 +263,7 @@ let onGameClosed = () => {}; // wird von init3D gesetzt: z. B. Ruhmeshalle neu z
 async function openGame(machine) {
   if (inGame) return;
   inGame = true;
+  closeMap();
   currentMachine = machine;
   const token = ++openToken;
   if (controls?.isLocked) controls.unlock();
@@ -543,6 +545,7 @@ function drawComingSoon(g, machine, text = 'COMING SOON') {
 }
 
 function showPause() {
+  closeMap();
   startScreen.classList.remove('hidden');
   enterBtn.textContent = '▶ Weiter';
 }
@@ -682,6 +685,7 @@ async function init3D() {
   // Karte (Taste M / 🗺-Knopf)
   const map = createMap(world);
   mapBtn.addEventListener('click', () => map.toggle());
+  closeMap = () => map.toggle(false);
 
   // Puppe im Klamottenladen trägt immer dein aktuelles Outfit
   dressMannequin = () => [...world.mannequins, hero].forEach((m) => dressAvatar(m, outfit));
@@ -713,10 +717,12 @@ async function init3D() {
     giveTickets: (n) => { tickets += n; save('arcade-tickets', tickets); updateHud(); drawFame(); toast(`+${n} 🎟 (Admin)`, '#ffe600', 1400); },
     unlockAll: () => {
       for (const it of Object.values(ITEMS)) if (isOnce(it)) owned.add(it.id);
+      owned.add('home');
       save('arcade-items', [...owned]);
+      world.fx.openHome(true);
       updateHud();
       drawFame();
-      toast('🔓 Alles freigeschaltet: Klamotten, Sammlung, Schallplatten, Gadgets', '#39ff14', 2600);
+      toast('🔓 Alles freigeschaltet: Klamotten, Sammlung, Schallplatten, Gadgets, Wohnung', '#39ff14', 2600);
     },
     party: () => startParty(45, '🛠 ADMIN PARTY! 🎉'),
     status: () => openStatus(true),
@@ -810,7 +816,7 @@ async function init3D() {
     // Wohnung in HOUSE 7: einmal kaufen, dann geht die Tür auf
     home: () => {
       if (owned.has('home')) { toast('🏠 Willkommen zu Hause!', '#ffd27a', 1600); return; }
-      if (!spendCoins(HOME_PRICE)) { brokeToast(); toast(`🏠 Die Wohnung kostet ${HOME_PRICE} 🪙 – du hast ${coins}.`, '#ffd27a', 3200); return; }
+      if (!spendCoins(HOME_PRICE)) { beep(200, 0.2, 'sawtooth'); toast(`🏠 Die Wohnung kostet ${HOME_PRICE} 🪙 – du hast ${coins}.`, '#ffd27a', 3200); return; }
       owned.add('home');
       save('arcade-items', [...owned]);
       world.fx.openHome(true);
@@ -989,6 +995,8 @@ async function init3D() {
     }
   });
   window.addEventListener('keyup', (e) => { keys[e.code] = false; });
+  // Fenster verliert den Fokus (Alt+Tab): sonst läuft man endlos weiter, weil das Loslassen nie ankommt
+  window.addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
 
   // ---------- Touch: linker Daumen = Joystick, rechter Daumen = umsehen ----------
   const stick = { id: null, cx: 0, cy: 0, x: 0, y: 0 };
@@ -1082,7 +1090,7 @@ async function init3D() {
     const sx = -camDir.z, sz = camDir.x, sl = Math.hypot(sx, sz) || 1;
     camTarget.set(P.x + (sx / sl) * 0.45, 1.6, P.z + (sz / sl) * 0.45);
     if (camBlocked(camTarget)) camTarget.set(P.x, 1.6, P.z);
-    const maxY = insideHall(P) ? 5.6 : 3.2;        // Laden-Decke ist niedriger
+    const maxY = insideHall(P) ? 5.6 : 2.85;       // Laden-/Wohnungsdecke ist niedriger (3,2 m)
     let want = 0.35;
     for (let d = 0.35; d <= CAM_DIST; d += 0.1) {
       camTry.copy(camTarget).addScaledVector(camDir, -d);
