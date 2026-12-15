@@ -14,11 +14,11 @@
 export const MACHINES = [
   { id: 'snake',    title: 'SNAKE',    color: '#39ff14', unit: ' PTS', load: () => import('./games/snake.js') },
   { id: 'reaction', title: 'REACTION', color: '#ff2bd6', unit: ' ms', load: () => import('./games/reaction.js') },
-  { id: 'pong',     title: 'PONG',     color: '#00e5ff', load: null },
-  { id: 'breakout', title: 'BREAKOUT', color: '#ffe600', load: null },
-  { id: 'space',    title: 'SPACE',    color: '#7c4dff', load: null },
-  { id: 'memory',   title: 'MEMORY',   color: '#ff8a00', load: null },
-  { id: 'whack',    title: 'WHACK',    color: '#ff3b3b', load: null },
+  { id: 'pong',     title: 'PONG',     color: '#00e5ff', unit: ' WINS', load: () => import('./games/pong.js') },
+  { id: 'breakout', title: 'BREAKOUT', color: '#ffe600', unit: ' PTS', load: () => import('./games/breakout.js') },
+  { id: 'space',    title: 'SPACE',    color: '#7c4dff', unit: ' PTS', load: () => import('./games/space.js') },
+  { id: 'memory',   title: 'MEMORY',   color: '#ff8a00', unit: ' MOVES', load: () => import('./games/memory.js') },
+  { id: 'whack',    title: 'WHACK',    color: '#ff3b3b', unit: ' PTS', load: () => import('./games/whack.js') },
   { id: 'secret',   title: '???',      color: '#ffffff', unit: 'x', load: () => import('./games/secret.js') },
 ];
 

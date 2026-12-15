@@ -34,8 +34,10 @@ Dann im Browser `http://localhost:3000` bzw. `http://localhost:8000` öffnen.
 |---|---|
 | `index.html` | Grundgerüst, Startbildschirm, Spiel-Fenster |
 | `style.css` | Neon-Look, Startbildschirm, Overlay |
-| `main.js` | Start, Automaten bauen, Laufen, Kollision, E-Interaktion (alle Dinge in `ACTIONS`), Tickets & Preise, Party-Modus, Ruhmeshalle füllen |
-| `world.js` | Die Welt: helle Fläche + Straße + Autos draußen, Gebäude, Einrichtung, Tanzfläche, Jukebox, Ruhmeshalle, Licht, Stellplätze (`MACHINE_SPOTS`), interaktive Stellen (`spots`), Preisliste (`PRIZES`) |
+| `main.js` | Start, Automaten bauen (freie Plätze bekommen Zweit-Automaten, `EXTRA_COPIES`), Laufen, Kollision, E-Interaktion (alle Dinge in `ACTIONS`), Fotoautomat, Tickets & Preise, Party-Modus, Ruhmeshalle füllen |
+| `world.js` | Die Halle: Gebäude, Einrichtung, Tanzfläche + Discokugel, Jukebox, Flipper, Basketball, Fotoautomat, Pflanzen, Ruhmeshalle, Licht, Stellplätze (`MACHINE_SPOTS`), interaktive Stellen (`spots`), Effekte für main.js (`fx`), Preisliste (`PRIZES`) |
+| `town.js` | Die Stadt draußen: Läden gegenüber (TOYS, COMICS, PIZZA, DINER, VINYL, ICE CREAM, DONUTS), Bowling nebenan, Parkplatz, Laternen, Bäume, Bänke, Zebrastreifen |
+| `build.js` | Kleine Bau-Helfer (Kasten, Zylinder, Leuchtschrift, Bild, Auto), benutzt von world.js und town.js |
 | `music.js` | Chiptune-Jukebox: Songs werden live per Web Audio erzeugt |
 | `machines.js` | Liste aller Automaten (Titel, Farbe, welches Spiel) + `PROP_GAMES` (Greifautomat, Air-Hockey) |
 | `games/*.js` | Die Minispiele, eins pro Datei |
@@ -71,11 +73,13 @@ Dann im Browser `http://localhost:3000` bzw. `http://localhost:8000` öffnen.
 - Hinweis hängt als Kritzelei an der Rückwand neben dem ???-Automaten.
 
 ## Ideen-Liste (noch offen)
-- [ ] PONG gegen Computer
-- [ ] BREAKOUT
-- [ ] SPACE (kleiner Space-Shooter)
-- [ ] MEMORY
-- [ ] WHACK (Maulwurf hauen)
+- [x] PONG gegen Computer (erster bis 7)
+- [x] BREAKOUT (Level, Steine mit 2 Leben)
+- [x] SPACE (Drohnen-Schwärme, Dauerfeuer)
+- [x] MEMORY (8 Paare, Bestwert = wenigste Züge)
+- [x] WHACK (30 s, Gold-Maulwurf +3, Bombe −2)
+- [x] Halle voll: Discokugel, 3 Flipper, 2 Basketball-Automaten, Fotoautomat (lädt ein echtes Foto herunter), Pflanzen, Neon-Figuren an der Decke, Zweit-Automaten
+- [x] Draußen: Ladenzeile gegenüber, Bowling, Parkplatz, Laternen, Bäume, Bänke, Zebrastreifen
 - [x] ??? Geheimautomat – Code-Eingabe schaltet den Party-Modus frei
 - [x] Hintergrundmusik: Jukebox mit 3 Chiptune-Songs (E = nächster Song / aus)
 - [x] CLAW (Greifautomat) und AIR HOCKEY spielbar
@@ -83,9 +87,9 @@ Dann im Browser `http://localhost:3000` bzw. `http://localhost:8000` öffnen.
 - [ ] Karte (Taste M) wie beim flomado-Museum
 - [x] Gesamt-Highscore-Tafel an der Wand (HALL OF FAME)
 - [x] Tanzfläche, Türglocke, Klingel, Snacks, flackerndes OPEN-Schild, Autos
-- [ ] Ideen für später: gewonnene Preise im eigenen Regal ausstellen, Fotoautomat, Karte, Hupe bei Autos
+- [ ] Ideen für später: gewonnene Preise im eigenen Regal ausstellen, Karte, Hupe bei Autos
 - [x] Deko: Empfang mit Preistafel, Ticket-Automat, Preis-Theke, Greifautomat, Air-Hockey, Chill-Ecke, Snack-/Getränkeautomat
-- [ ] Stores draußen (Platz ist da: helle Fläche rund ums Gebäude, Straße davor)
+- [ ] Läden draußen begehbar machen (die Fassaden stehen schon in `town.js`, Türen sagen „COMING SOON“)
 - [x] Handy-Steuerung: links ziehen = Joystick, rechts wischen = umsehen, Schild antippen = spielen; in Spielen Tippen = Leertaste, Wischen = Pfeiltaste
 - [ ] Veröffentlichen über Cloudflare Pages
 

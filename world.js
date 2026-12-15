@@ -2,12 +2,13 @@
 // Automaten selbst baut main.js – hier stehen nur ihre Stellplätze (MACHINE_SPOTS).
 
 import * as THREE from 'three';
+import {
+  FONT, NEON, std, basic, glassMat, box, cyl, ball, group, canvasTex, neonText, neonSignTex, boardTex, row, plane, buildCar,
+} from './build.js';
+import { buildTown } from './town.js';
 
-export const FONT = '"Press Start 2P", monospace';
-export const NEON = {
-  pink: 0xff2bd6, cyan: 0x00e5ff, purple: 0x7c4dff,
-  yellow: 0xffe600, green: 0x39ff14, orange: 0xff8a00, red: 0xff3b3b,
-};
+export { FONT, NEON };
+
 
 // Halle (Innenmaße in Metern). Mitte der Halle = Punkt (0, 0).
 export const HALL = { w: 20, d: 26, h: 6, wall: 0.4, doorW: 3.2, doorH: 3.4 };
@@ -62,110 +63,6 @@ export const MACHINE_SPOTS = [
   { x: -2.25, z: -2.05, rot: Math.PI },
 ];
 
-// ======================================================================
-//  Kleine Bau-Helfer
-// ======================================================================
-const std = (color, opts = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.6, ...opts });
-const basic = (color) => new THREE.MeshBasicMaterial({ color });
-const glassMat = () => new THREE.MeshStandardMaterial({
-  color: 0xbfefff, roughness: 0.05, transparent: true, opacity: 0.16, depthWrite: false,
-});
-
-function box(parent, [w, h, d], mat, [x, y, z], rotY = 0) {
-  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
-  m.position.set(x, y, z);
-  m.rotation.y = rotY;
-  parent.add(m);
-  return m;
-}
-function cyl(parent, rTop, rBot, h, mat, [x, y, z], seg = 20) {
-  const m = new THREE.Mesh(new THREE.CylinderGeometry(rTop, rBot, h, seg), mat);
-  m.position.set(x, y, z);
-  parent.add(m);
-  return m;
-}
-function ball(parent, r, mat, [x, y, z]) {
-  const m = new THREE.Mesh(new THREE.SphereGeometry(r, 16, 12), mat);
-  m.position.set(x, y, z);
-  parent.add(m);
-  return m;
-}
-function group(parent, x, z, rotY = 0) {
-  const g = new THREE.Group();
-  g.position.set(x, 0, z);
-  g.rotation.y = rotY;
-  parent.add(g);
-  return g;
-}
-
-// Zeichenfläche -> Textur
-function canvasTex(w, h, draw) {
-  const c = document.createElement('canvas');
-  c.width = w;
-  c.height = h;
-  draw(c.getContext('2d'), w, h);
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  return t;
-}
-
-// Leuchtschrift mit Glüh-Effekt
-function neonText(g, text, x, y, size, color, glow = 30) {
-  g.font = `${size}px ${FONT}`;
-  g.textBaseline = 'middle';
-  g.shadowColor = color;
-  for (const blur of [glow, glow / 2, 0]) {
-    g.shadowBlur = blur;
-    g.fillStyle = blur ? color : '#fff';
-    g.fillText(text, x, y);
-  }
-  g.shadowBlur = 0;
-}
-
-// Leuchtschild ohne Hintergrund
-function neonSignTex(text, color, w = 1024, h = 256, size = 110) {
-  return canvasTex(w, h, (g) => {
-    g.textAlign = 'center';
-    neonText(g, text, w / 2, h / 2 + 6, size, color);
-  });
-}
-
-// Tafel mit Rahmen und mehreren Zeilen: lines = [[text, size, farbe, y], ...]
-function boardTex(w, h, border, lines) {
-  return canvasTex(w, h, (g) => {
-    g.fillStyle = '#120a24';
-    g.fillRect(0, 0, w, h);
-    g.strokeStyle = border;
-    g.lineWidth = 8;
-    g.shadowColor = border;
-    g.shadowBlur = 24;
-    g.strokeRect(14, 14, w - 28, h - 28);
-    g.shadowBlur = 0;
-    g.textAlign = 'center';
-    g.textBaseline = 'middle';
-    for (const [text, size, color, y] of lines) {
-      g.font = `${size}px ${FONT}`;
-      g.fillStyle = color;
-      g.fillText(text, w / 2, y);
-    }
-  });
-}
-
-// "TEDDY" + Pünktchen + "500" auf feste Länge (Pixelschrift ist gleich breit)
-const row = (left, right, len = 20) => left + '.'.repeat(Math.max(1, len - left.length - right.length)) + right;
-
-// flaches Bild an Wand/Boden
-function plane(parent, tex, w, h, [x, y, z], rotY = 0) {
-  const m = new THREE.Mesh(
-    new THREE.PlaneGeometry(w, h),
-    new THREE.MeshBasicMaterial({ map: tex, transparent: true }),
-  );
-  m.position.set(x, y, z);
-  m.rotation.y = rotY;
-  parent.add(m);
-  return m;
-}
-
 // Wände: Innen- und Außenseite (left/right/back/front) bekommen eigene Bilder
 const WALL_IN = { left: [Math.PI / 2, -HALL.w / 2 + 0.03], right: [-Math.PI / 2, HALL.w / 2 - 0.03] };
 function onWall(parent, side, tex, w, h, z, y) {
@@ -182,7 +79,7 @@ export function buildWorld(scene, renderer) {
   const aniso = renderer.capabilities.getMaxAnisotropy();
 
   const solid = (obj) => {
-    obj.updateMatrixWorld(true);
+    obj.updateWorldMatrix(true, true);   // auch die Eltern-Gruppe, sonst stimmt die Position nicht
     colliders.push(new THREE.Box3().setFromObject(obj));
     return obj;
   };
@@ -203,6 +100,19 @@ export function buildWorld(scene, renderer) {
   const jukebox = buildJukebox(scene, solid);
   const fame = buildHallOfFame(scene);
   const cars = buildCars(scene);
+  const disco = buildDiscoBall(scene);
+  const pinballs = buildPinballs(scene, solid);
+  const hoops = buildHoops(scene, solid);
+  const booth = buildPhotoBooth(scene, solid);
+  const ceiling = buildCeilingDecor(scene);
+  // Pflanzen und Mülleimer
+  for (const [x, z, s] of [[-2.6, FRONT - 0.6, 1], [2.6, FRONT - 0.6, 1], [-HALL.w / 2 + 0.6, FRONT - 0.6, 1.2], [HALL.w / 2 - 0.6, FRONT - 0.6, 1.2], [-HALL.w / 2 + 0.6, -HALL.d / 2 + 4.6, 1.1]]) {
+    pottedPlant(scene, solid, x, z, s);
+  }
+  trashBin(scene, solid, -2.9, DANCE.z + 2.6);
+  trashBin(scene, solid, HALL.w / 2 - 0.5, 1.0);
+  // Die Stadt draußen (town.js)
+  const town = buildTown(scene, solid, { FACADE, STREET_Z, HALL_HALF: HALL.w / 2 + HALL.wall });
 
   // Dinge, mit denen man etwas machen kann (Position, Vorderseite, Text, Farbe)
   const R = -HALL.w / 2;
@@ -215,13 +125,73 @@ export function buildWorld(scene, renderer) {
     { id: 'claw', ...xz(islandSpot(0)), nx: 0, nz: 1, label: 'CLAW spielen', color: '#ff2bd6' },
     { id: 'hockey', x: 5.5, z: -6.5, label: 'AIR HOCKEY spielen', color: '#00e5ff' },
     { id: 'jukebox', x: JUKEBOX.x, z: JUKEBOX.z, nx: -1, nz: 0, label: 'Musik wechseln', color: '#ffe600' },
+    ...PINBALLS.map((p, i) => ({ id: 'pinball', index: i, x: PIN_X - 0.7, z: p.z, nx: -1, nz: 0, label: `${p.title} Flipper spielen`, color: p.color })),
+    ...HOOPS.map((h, i) => ({ id: 'hoops', index: i, x: h.x, z: HOOP_Z + 1.3, nx: 0, nz: 1, label: 'Korb werfen', color: i ? '#00e5ff' : '#ff8a00' })),
+    { id: 'photo', x: BOOTH.x + 0.7, z: BOOTH.z, nx: 1, nz: 0, label: 'Foto machen', color: '#ff2bd6' },
+    ...town.spots,
   ];
+
+  // Effekte, die main.js auslöst
+  const fx = {
+    // Flipper: Lichter blinken ein paar Sekunden
+    pinball(i) { pinballs[i].play = 2.5; },
+    // Basketball: Wurf startet, done(treffer) kommt, wenn der Ball unten ist
+    shoot(i, hit, done) {
+      const h = hoops[i];
+      if (h.t >= 0) return false;            // es fliegt schon ein Ball
+      h.t = 0; h.hit = hit; h.done = done;
+      return true;
+    },
+    // Fotoautomat: Blitz + neues Foto außen an der Seite
+    photo(canvas) {
+      booth.flash.color.set(0xffffff);
+      setTimeout(() => booth.flash.color.set(0x666666), 180);
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      booth.photoMat.map?.dispose();
+      booth.photoMat.map = tex;
+      booth.photoMat.needsUpdate = true;
+    },
+    // Blickpunkt für das Foto: aus dem Automaten heraus in die Halle
+    photoView: { x: BOOTH.x + 1.0, y: 1.55, z: BOOTH.z, lookX: BOOTH.x + 10, lookY: 1.3, lookZ: BOOTH.z - 1 },
+  };
 
   // jedes Bild aufrufen: Lichter, Tanzfläche, Autos ...
   function update(t, dt, state) {
     dance.update(t, dt, state);
     jukebox.update(t, state);
     cars.update(dt);
+    disco.update(t, dt, state);
+    ceiling.update(t);
+    // Flipper-Lichter
+    for (const p of pinballs) {
+      if (p.play > 0) {
+        p.play -= dt;
+        p.lights.color.setHSL((t * 3) % 1, 1, Math.floor(t * 12) % 2 ? 0.6 : 0.3);
+        p.ball.position.x = Math.sin(t * 9) * 0.22;
+        p.ball.position.z = Math.cos(t * 6.3) * 0.5;
+        if (p.play <= 0) { p.lights.color.copy(p.base); p.ball.position.set(0.2, 0.18, 0.4); }
+      }
+    }
+    // Basketball-Würfe
+    for (const h of hoops) {
+      if (h.t < 0) continue;
+      h.t += dt / 0.9;
+      if (h.t <= 1) {
+        h.flying.position.set(...hoopPath(h, h.t));
+      } else {
+        // danach: Treffer fällt durchs Netz, daneben prallt ab
+        const k = h.t - 1;
+        const [x, y, z] = hoopPath(h, 1);
+        h.flying.position.set(h.hit ? x : x + k * 0.8, y - k * k * 9 * 0.5 - k * 0.5, h.hit ? z : z + k * 1.4);
+        if (h.flying.position.y < 0.9) {
+          if (h.hit) { h.score++; drawHoopScore(h); }
+          h.flying.position.y = -5;
+          h.t = -1;
+          h.done?.(h.hit);
+        }
+      }
+    }
     // das OPEN-Schild flackert ab und zu wie eine alte Neonröhre
     const flick = Math.sin(t * 13) > 0.97 || (Math.floor(t * 7) % 37 === 0);
     openSign.color.setScalar(flick ? 0.25 : 1);
@@ -233,7 +203,7 @@ export function buildWorld(scene, renderer) {
     });
   }
 
-  return { colliders, pulse, spots, update, fame, insideHall };
+  return { colliders, pulse, spots, update, fame, insideHall, fx };
 }
 
 const xz = (p) => ({ x: p.x, z: p.z });
@@ -840,7 +810,7 @@ function posterTex(title, color, drawArt) {
 }
 
 function buildWallDecor(scene) {
-  onWall(scene, 'right', neonSignTex('GAME ON', '#39ff14'), 4.6, 1.15, 0.5, 4.3);
+  onWall(scene, 'right', neonSignTex('GAME ON', '#39ff14'), 4.6, 1.15, 0.5, 4.75);
   onWall(scene, 'right', neonSignTex('AIR HOCKEY', '#00e5ff', 1024, 256, 80), 3.6, 0.9, -6.5, 3.4);
   onWall(scene, 'left', neonSignTex('PLAY', '#ffe600'), 3.2, 0.8, -6.5, 4.3);
 
@@ -868,7 +838,7 @@ function buildWallDecor(scene) {
       g.fillRect(w / 2 - 50, 240, 100, 20);
     }),
   ];
-  posters.forEach((tex, i) => onWall(scene, 'right', tex, 1.3, 1.9, -2.5 + i * 2.4, 2.1));
+  posters.forEach((tex, i) => onWall(scene, 'right', tex, 1.3, 1.9, -2.5 + i * 2.4, 3.0));   // höher – darunter stehen die Flipper
   onWall(scene, 'left', posterTex('LEVEL UP', '#39ff14', (g, w) => {
     g.fillStyle = '#39ff14';
     g.beginPath();
@@ -1006,10 +976,10 @@ function buildHallOfFame(scene) {
       g.shadowBlur = 0;
       g.textAlign = 'center';
       neonText(g, 'HALL OF FAME', 512, 70, 44, '#ffe600', 18);
-      g.font = `26px ${FONT}`;
       g.textBaseline = 'middle';
       const cols = 2;
       const gap = Math.min(90, 330 / Math.ceil(rows.length / cols));
+      g.font = `${gap < 70 ? 20 : 26}px ${FONT}`;   // viele Spiele = kleinere Schrift
       rows.forEach((r, i) => {
         const x = i % cols ? 560 : 70;
         const y = 165 + Math.floor(i / cols) * gap;
@@ -1028,22 +998,6 @@ function buildHallOfFame(scene) {
 // ======================================================================
 //  Autos, die auf der Straße vorbeifahren
 // ======================================================================
-function buildCar(scene, color) {
-  const g = new THREE.Group();
-  const paint = std(color, { roughness: 0.3, metalness: 0.4 });
-  box(g, [3.6, 0.6, 1.6], paint, [0, 0.55, 0]);
-  box(g, [2.0, 0.5, 1.4], std(0x1a1a2a, { roughness: 0.1 }), [-0.2, 1.1, 0]);
-  for (const x of [-1.2, 1.2]) for (const z of [-0.8, 0.8]) {
-    const w = cyl(g, 0.32, 0.32, 0.25, std(0x111111), [x, 0.32, z], 16);
-    w.rotation.x = Math.PI / 2;
-  }
-  box(g, [3.4, 0.04, 1.5], basic(color), [0, 0.12, 0]);          // Unterboden-Neon
-  box(g, [0.05, 0.15, 1.2], basic(0xffffee), [1.81, 0.6, 0]);    // Scheinwerfer
-  box(g, [0.05, 0.12, 1.2], basic(0xff2020), [-1.81, 0.6, 0]);   // Rücklicht
-  scene.add(g);
-  return g;
-}
-
 function buildCars(scene) {
   const cars = [
     { g: buildCar(scene, NEON.pink), lane: STREET_Z + 1.7, dir: 1 },
@@ -1066,6 +1020,326 @@ function buildCars(scene) {
           car.speed = 9 + Math.random() * 8;
         }
       }
+    },
+  };
+}
+
+// ======================================================================
+//  Discokugel über der Tanzfläche (dreht sich, Lichtstrahlen im Takt)
+// ======================================================================
+function buildDiscoBall(scene) {
+  const g = new THREE.Group();
+  g.position.set(DANCE.x, HALL.h - 1.1, DANCE.z);
+  scene.add(g);
+  box(scene, [0.02, 0.9, 0.02], basic(0x888888), [DANCE.x, HALL.h - 0.45, DANCE.z]);   // Kette
+  const tex = canvasTex(256, 128, (c, w, h) => {
+    for (let y = 0; y < h; y += 8) for (let x = 0; x < w; x += 8) {
+      const v = 120 + Math.floor(Math.random() * 135);
+      c.fillStyle = `rgb(${v},${v},${v + 10})`;
+      c.fillRect(x, y, 7, 7);
+    }
+  });
+  const ballMesh = new THREE.Mesh(new THREE.SphereGeometry(0.42, 24, 16), new THREE.MeshBasicMaterial({ map: tex }));
+  g.add(ballMesh);
+  // Lichtstrahlen: offene Kegel, die nach unten leuchten
+  const beams = [];
+  const cols = [NEON.pink, NEON.cyan, NEON.yellow, NEON.green, NEON.purple, NEON.orange];
+  cols.forEach((c, i) => {
+    const mat = new THREE.MeshBasicMaterial({
+      color: c, transparent: true, opacity: 0.1, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
+    });
+    const cone = new THREE.Mesh(new THREE.ConeGeometry(0.55, 4.4, 12, 1, true), mat);
+    cone.geometry.translate(0, -2.2, 0);              // Spitze an der Kugel
+    const pivot = new THREE.Group();
+    pivot.rotation.y = (i / cols.length) * Math.PI * 2;
+    cone.rotation.x = 0.55 + (i % 2) * 0.25;           // schräg nach unten
+    pivot.add(cone);
+    g.add(pivot);
+    beams.push(mat);
+  });
+  return {
+    update(t, dt, state) {
+      g.rotation.y += dt * (state.party ? 1.6 : 0.5);
+      ballMesh.rotation.y -= dt * 0.8;
+      const on = state.party || state.songName;
+      beams.forEach((m, i) => {
+        m.opacity = on ? 0.06 + 0.14 * (state.beat || 0) * ((i + Math.floor(t * 2)) % 2 ? 1 : 0.4) : 0.04;
+      });
+    },
+  };
+}
+
+// ======================================================================
+//  Flipper an der rechten Wand (E = eine Kugel spielen)
+// ======================================================================
+const PINBALLS = [
+  { z: -2.6, title: 'GALAXY', color: '#7c4dff' },
+  { z: -1.4, title: 'DRAGON', color: '#ff3b3b' },
+  { z: -0.2, title: 'SURF', color: '#00e5ff' },
+];
+const PIN_X = HALL.w / 2 - 1.05;
+
+function pinballFieldTex(color) {
+  return canvasTex(128, 256, (c, w, h) => {
+    const grd = c.createLinearGradient(0, 0, 0, h);
+    grd.addColorStop(0, '#1a0f3a');
+    grd.addColorStop(1, color);
+    c.fillStyle = grd;
+    c.fillRect(0, 0, w, h);
+    // Bumper
+    for (const [x, y] of [[40, 60], [88, 60], [64, 100]]) {
+      c.fillStyle = '#fff'; c.beginPath(); c.arc(x, y, 13, 0, Math.PI * 2); c.fill();
+      c.fillStyle = '#ff2bd6'; c.beginPath(); c.arc(x, y, 8, 0, Math.PI * 2); c.fill();
+    }
+    // Bahnen + Pfeile
+    c.strokeStyle = '#ffe600'; c.lineWidth = 3;
+    c.beginPath(); c.moveTo(10, 250); c.lineTo(10, 30); c.quadraticCurveTo(10, 6, 40, 6); c.lineTo(118, 6); c.stroke();
+    c.fillStyle = '#39ff14';
+    for (let i = 0; i < 4; i++) { c.beginPath(); c.moveTo(30 + i * 22, 170); c.lineTo(40 + i * 22, 155); c.lineTo(50 + i * 22, 170); c.fill(); }
+    // Flipper
+    c.fillStyle = '#fff';
+    c.save(); c.translate(42, 228); c.rotate(0.35); c.fillRect(0, -4, 26, 8); c.restore();
+    c.save(); c.translate(86, 228); c.rotate(Math.PI - 0.35); c.fillRect(0, -4, 26, 8); c.restore();
+  });
+}
+
+function buildPinballs(scene, solid) {
+  return PINBALLS.map((p) => {
+    const g = group(scene, PIN_X, p.z, -Math.PI / 2);     // Vorderseite zeigt in die Halle (-x)
+    const body = std(0x1a1030, { roughness: 0.4 });
+    const trim = basic(p.color);
+    // Beine
+    for (const x of [-0.32, 0.32]) for (const z of [-0.6, 0.6]) box(g, [0.06, 0.75, 0.06], std(0x999999, { metalness: 0.8, roughness: 0.3 }), [x, 0.38, z]);
+    // Tisch (leicht schräg)
+    const table = new THREE.Group();
+    table.position.set(0, 0.92, 0);
+    table.rotation.x = -0.08;
+    g.add(table);
+    box(table, [0.72, 0.28, 1.4], body, [0, 0, 0]);
+    box(table, [0.74, 0.03, 1.42], trim, [0, -0.13, 0]);
+    const field = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 1.3), new THREE.MeshBasicMaterial({ map: pinballFieldTex(p.color) }));
+    field.rotation.x = -Math.PI / 2;
+    field.position.y = 0.145;
+    table.add(field);
+    // Kugel
+    const pb = ball(table, 0.035, std(0xdddddd, { metalness: 1, roughness: 0.15 }), [0.2, 0.18, 0.4]);
+    // Kopfteil hinten mit Bild
+    box(g, [0.72, 0.95, 0.16], body, [0, 1.55, -0.68]);
+    const art = canvasTex(256, 320, (c, w, h) => {
+      c.fillStyle = '#0d0820'; c.fillRect(0, 0, w, h);
+      c.textAlign = 'center';
+      neonText(c, p.title, w / 2, 70, 30, p.color, 16);
+      c.fillStyle = p.color; c.globalAlpha = 0.6;
+      c.beginPath(); c.arc(w / 2, 190, 70, 0, Math.PI * 2); c.fill();
+      c.globalAlpha = 1;
+      c.fillStyle = '#ffe600';
+      c.font = `14px ${FONT}`;
+      c.fillText('PINBALL', w / 2, 296);
+    });
+    const artMat = new THREE.MeshBasicMaterial({ map: art });
+    plane(g, null, 0.64, 0.8, [0, 1.56, -0.595]).material = artMat;
+    // blinkende Leiste oben
+    const lights = new THREE.MeshBasicMaterial({ color: p.color });
+    box(g, [0.72, 0.06, 0.18], lights, [0, 2.05, -0.68]);
+    // Knöpfe an den Seiten
+    for (const x of [-0.37, 0.37]) {
+      const b = cyl(g, 0.025, 0.025, 0.03, basic(0xffe600), [x, 0.92, 0.6], 8);
+      b.rotation.z = Math.PI / 2;
+    }
+    solid(g);
+    return { lights, base: new THREE.Color(p.color), ball: pb, play: 0, artMat };
+  });
+}
+
+// ======================================================================
+//  Basketball-Automaten hinten links (E = Wurf)
+// ======================================================================
+const HOOPS = [{ x: -HALL.w / 2 + 1.0 }, { x: -HALL.w / 2 + 2.35 }];
+const HOOP_Z = -HALL.d / 2 + 1.35;
+
+function buildHoops(scene, solid) {
+  return HOOPS.map((hp, i) => {
+    const g = group(scene, hp.x, HOOP_Z);
+    const color = i ? NEON.cyan : NEON.orange;
+    const frame = std(0x1a1030, { roughness: 0.5 });
+    // Rampe
+    const ramp = box(g, [1.1, 0.12, 2.2], std(0x3a2a18, { roughness: 0.7 }), [0, 0.75, 0.15]);
+    ramp.rotation.x = 0.12;
+    box(g, [1.1, 0.7, 0.2], frame, [0, 0.35, 1.2]);                    // Vorderkante
+    box(g, [1.1, 0.04, 0.04], basic(color), [0, 0.72, 1.31]);
+    for (const x of [-0.55, 0.55]) {
+      box(g, [0.05, 1.1, 2.4], frame, [x, 0.55, 0.05]);                 // Seiten unten
+      const net = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 1.7), new THREE.MeshBasicMaterial({
+        color: 0xffffff, transparent: true, opacity: 0.12, side: THREE.DoubleSide, depthWrite: false,
+      }));
+      net.rotation.y = Math.PI / 2;
+      net.position.set(x, 1.95, -0.05);
+      g.add(net);
+      box(g, [0.05, 0.05, 2.2], basic(color), [x, 2.8, -0.05]);          // Neon oben am Netz
+    }
+    // Brett + Korb
+    box(g, [1.1, 3.0, 0.1], frame, [0, 1.5, -1.15]);
+    const board = canvasTex(256, 192, (c, w, h) => {
+      c.fillStyle = '#f4f4f8'; c.fillRect(0, 0, w, h);
+      c.strokeStyle = '#ff3b3b'; c.lineWidth = 8;
+      c.strokeRect(6, 6, w - 12, h - 12);
+      c.strokeRect(w / 2 - 40, h - 90, 80, 60);
+    });
+    plane(g, board, 0.9, 0.68, [0, 2.4, -1.09]);
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.018, 8, 24), basic(0xff5a1f));
+    rim.rotation.x = Math.PI / 2;
+    rim.position.set(0, 2.1, -0.85);
+    g.add(rim);
+    const netCone = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.13, 0.3, 12, 1, true), new THREE.MeshBasicMaterial({
+      color: 0xffffff, wireframe: true, transparent: true, opacity: 0.6,
+    }));
+    netCone.position.set(0, 1.95, -0.85);
+    g.add(netCone);
+    // Schild + Punkteanzeige
+    plane(g, neonSignTex('HOOPS', '#' + new THREE.Color(color).getHexString(), 512, 128, 64), 1.1, 0.28, [0, 3.2, -1.09]);
+    const scoreC = document.createElement('canvas');
+    scoreC.width = 128; scoreC.height = 48;
+    const scoreTex = new THREE.CanvasTexture(scoreC);
+    scoreTex.colorSpace = THREE.SRGBColorSpace;
+    plane(g, scoreTex, 0.5, 0.19, [0, 2.88, -1.09]);
+    // Bälle vorne auf der Rampe
+    const ballMat = std(0xff7a1a, { roughness: 0.6 });
+    for (const x of [-0.3, 0, 0.3]) ball(g, 0.12, ballMat, [x, 0.95, 0.95]);
+    const flying = ball(g, 0.12, ballMat, [0, -5, 0]);
+    solid(g);
+    const hoop = { g, flying, t: -1, hit: false, score: 0, scoreC, scoreTex };
+    drawHoopScore(hoop);
+    return hoop;
+  });
+}
+
+function drawHoopScore(h) {
+  const c = h.scoreC.getContext('2d');
+  c.fillStyle = '#000'; c.fillRect(0, 0, 128, 48);
+  c.fillStyle = '#ff3b3b';
+  c.font = `28px ${FONT}`;
+  c.textAlign = 'center';
+  c.textBaseline = 'middle';
+  c.fillText(String(h.score).padStart(2, '0'), 64, 26);
+  h.scoreTex.needsUpdate = true;
+}
+
+// Flugbahn eines Wurfs (in Koordinaten des Automaten)
+function hoopPath(h, k) {
+  const from = [0, 1.15, 1.0];
+  const to = h.hit ? [0, 2.1, -0.85] : [0.17, 2.12, -0.8];
+  const x = from[0] + (to[0] - from[0]) * k;
+  const z = from[2] + (to[2] - from[2]) * k;
+  const y = from[1] + (to[1] - from[1]) * k + Math.sin(k * Math.PI) * 1.3;
+  return [x, y, z];
+}
+
+// ======================================================================
+//  Fotoautomat an der linken Wand (macht ein echtes Foto der Halle)
+// ======================================================================
+const BOOTH = { x: -HALL.w / 2 + 0.75, z: -1.6 };
+
+function buildPhotoBooth(scene, solid) {
+  const g = group(scene, BOOTH.x, BOOTH.z, Math.PI / 2);      // Vorhang zeigt in die Halle (+x)
+  const shell = std(0xe8e4f0, { roughness: 0.5 });
+  box(g, [1.5, 2.3, 0.06], shell, [0, 1.15, -0.62]);           // Rückwand
+  for (const x of [-0.72, 0.72]) box(g, [0.06, 2.3, 1.3], shell, [x, 1.15, 0]);
+  box(g, [1.5, 0.12, 1.3], shell, [0, 2.36, 0]);
+  box(g, [1.5, 0.04, 0.04], basic(NEON.pink), [0, 2.3, 0.66]);
+  // Vorhang (halb offen)
+  const curtain = std(0xc81e5a, { roughness: 0.95 });
+  for (let i = 0; i < 4; i++) box(g, [0.18, 1.85, 0.04], curtain, [-0.58 + i * 0.15, 1.3, 0.62 + (i % 2) * 0.03]);
+  // Hocker + Kamera-Fenster
+  cyl(g, 0.2, 0.2, 0.05, std(0x7c4dff), [0.15, 0.55, -0.1], 16);
+  cyl(g, 0.04, 0.04, 0.55, std(0x888888), [0.15, 0.27, -0.1], 8);
+  box(g, [0.5, 0.35, 0.04], basic(0x111111), [0.15, 1.45, -0.58]);
+  const flash = new THREE.MeshBasicMaterial({ color: 0x666666 });
+  box(g, [0.3, 0.08, 0.04], flash, [0.15, 1.75, -0.57]);
+  // Schild oben
+  plane(g, neonSignTex('PHOTO', '#ff2bd6', 512, 128, 64), 1.3, 0.33, [0, 2.65, 0.6]);
+  // Beispiel-Fotostreifen außen an der Seite (zeigt später das letzte Foto)
+  const photoMat = new THREE.MeshBasicMaterial({ map: canvasTex(128, 320, (c, w, h) => {
+    c.fillStyle = '#fff'; c.fillRect(0, 0, w, h);
+    const cols = ['#ff2bd6', '#00e5ff', '#ffe600'];
+    for (let i = 0; i < 3; i++) {
+      c.fillStyle = cols[i]; c.fillRect(10, 10 + i * 100, w - 20, 90);
+      c.fillStyle = '#fff'; c.font = '40px sans-serif'; c.textAlign = 'center'; c.fillText(['☺', '✌', '★'][i], w / 2, 70 + i * 100);
+    }
+  }) });
+  const side = plane(g, null, 0.32, 0.8, [0.755, 1.5, 0.15], Math.PI / 2);
+  side.material = photoMat;
+  solid(g);
+  return { flash, photoMat };
+}
+
+// ======================================================================
+//  Kleinkram: Pflanzen, Mülleimer, Neon-Figuren an der Decke
+// ======================================================================
+function pottedPlant(scene, solid, x, z, s = 1) {
+  const g = group(scene, x, z);
+  cyl(g, 0.3 * s, 0.22 * s, 0.55 * s, std(0x2b1f4a), [0, 0.27 * s, 0], 12);
+  cyl(g, 0.31 * s, 0.31 * s, 0.04, basic(NEON.cyan), [0, 0.55 * s, 0], 12);
+  const leaf = std(0x2f9e57, { roughness: 0.8, emissive: 0x0b2a14 });
+  for (let i = 0; i < 7; i++) {
+    const a = (i / 7) * Math.PI * 2;
+    const l = new THREE.Mesh(new THREE.ConeGeometry(0.09 * s, 1.0 * s, 5), leaf);
+    l.position.set(Math.cos(a) * 0.12 * s, 1.0 * s, Math.sin(a) * 0.12 * s);
+    l.rotation.set(Math.sin(a) * 0.5, 0, -Math.cos(a) * 0.5);
+    g.add(l);
+  }
+  solid(g);
+}
+
+function trashBin(scene, solid, x, z) {
+  const g = group(scene, x, z);
+  cyl(g, 0.24, 0.2, 0.75, std(0x3a2a5a, { roughness: 0.4 }), [0, 0.375, 0], 14);
+  cyl(g, 0.26, 0.26, 0.06, basic(NEON.green), [0, 0.76, 0], 14);
+  solid(g);
+}
+
+function buildCeilingDecor(scene) {
+  const y = HALL.h - 1.2;
+  const shapes = [];
+  const hang = (x, z, mesh) => {
+    const g = new THREE.Group();
+    g.position.set(x, y, z);
+    g.add(mesh);
+    scene.add(g);
+    box(scene, [0.015, 1.0, 0.015], basic(0x555555), [x, HALL.h - 0.5, z]);
+    shapes.push(g);
+  };
+  hang(ISLAND.x, ISLAND.z, new THREE.Mesh(new THREE.TorusGeometry(0.6, 0.04, 8, 40), basic(NEON.pink)));
+  // Dreieck
+  const tri = new THREE.Mesh(new THREE.TorusGeometry(0.6, 0.04, 6, 3), basic(NEON.cyan));
+  hang(5.5, -6.5, tri);
+  // Blitz/Zickzack
+  const zz = new THREE.Group();
+  [[-0.45, 0.3], [-0.15, -0.1], [0.15, 0.3], [0.45, -0.1]].forEach(([x, yy], i, a) => {
+    if (i === a.length - 1) return;
+    const [x2, y2] = a[i + 1];
+    const len = Math.hypot(x2 - x, y2 - yy);
+    const seg = new THREE.Mesh(new THREE.BoxGeometry(len, 0.07, 0.07), basic(NEON.yellow));
+    seg.position.set((x + x2) / 2, (yy + y2) / 2, 0);
+    seg.rotation.z = Math.atan2(y2 - yy, x2 - x);
+    zz.add(seg);
+  });
+  hang(-6.5, 2.5, zz);
+  // Stern
+  const starShape = new THREE.Shape();
+  for (let i = 0; i < 10; i++) {
+    const a = -Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? 0.25 : 0.55;
+    if (i === 0) starShape.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+    else starShape.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+  }
+  hang(6.8, 8, new THREE.Mesh(new THREE.ShapeGeometry(starShape), new THREE.MeshBasicMaterial({ color: NEON.yellow, side: THREE.DoubleSide })));
+  // Pac-artiger Kreis mit Kerbe? Nein – ein eigener Neon-Würfel
+  hang(-0.5, -7.5, new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(0.7, 0.7, 0.7)), new THREE.LineBasicMaterial({ color: NEON.green })));
+  return {
+    update(t) {
+      shapes.forEach((s, i) => {
+        s.rotation.y = t * (0.3 + i * 0.07) * (i % 2 ? -1 : 1);
+        s.position.y = y + Math.sin(t * 0.8 + i) * 0.06;
+      });
     },
   };
 }

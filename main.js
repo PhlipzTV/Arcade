@@ -422,7 +422,89 @@ async function init3D() {
       const name = jukebox.next();
       toast(name ? `♪ ${name}` : '♪ Musik aus', '#ffe600');
     },
+    // Flipper: eine Kugel spielen – Zufallspunkte, ab und zu ein Ticket
+    pinball: (spot) => {
+      world.fx.pinball(spot.index);
+      const pts = Math.round((5 + Math.random() ** 2 * 120)) * 1000;
+      for (let i = 0; i < 10; i++) setTimeout(() => beep(400 + Math.random() * 900, 0.05, 'square', 0.04), i * 180);
+      setTimeout(() => {
+        const t = Math.floor(pts / 40000);
+        toast(`🎱 ${pts.toLocaleString('de-DE')} Punkte!` + (pts > 100000 ? ' REPLAY!' : ''), '#7c4dff', 2600);
+        if (t > 0) addTickets(t);
+      }, 2000);
+    },
+    // Basketball: Wurf mit ~55 % Trefferchance
+    hoops: (spot) => {
+      const hit = Math.random() < 0.55;
+      const started = world.fx.shoot(spot.index, hit, (ok) => {
+        if (ok) { beep(1046, 0.08, 'square', 0.06); setTimeout(() => beep(1568, 0.12, 'square', 0.06), 90); addTickets(1); }
+        else { beep(180, 0.2, 'triangle', 0.08); toast(pick(['KNAPP DANEBEN!', 'AM RING ABGEPRALLT!', 'FAST!']), '#ff8a00', 1400); }
+      });
+      if (started) beep(300, 0.05, 'sine', 0.05);
+    },
+    photo: () => takePhoto(),
+    shop: (spot) => {
+      beep(1318, 0.12, 'sine', 0.06);
+      setTimeout(() => beep(988, 0.25, 'sine', 0.06), 140);
+      toast(`🚧 ${spot.shop}: COMING SOON – noch geschlossen`, spot.color, 2600);
+    },
   };
+
+  // ---------- Fotoautomat: echtes Foto aus dem Automaten heraus ----------
+  const flashEl = document.createElement('div');
+  flashEl.id = 'flash';
+  document.body.appendChild(flashEl);
+  function takePhoto() {
+    // 3-2-1 piepen, dann Blitz
+    [0, 400, 800].forEach((d) => setTimeout(() => beep(880, 0.08, 'square', 0.05), d));
+    setTimeout(() => {
+      beep(2000, 0.05, 'square', 0.06);
+      flashEl.classList.remove('on');
+      void flashEl.offsetWidth;            // Animation neu starten
+      flashEl.classList.add('on');
+      // Kamera kurz in den Automaten setzen, ein Bild rendern, Kamera zurück
+      const v = world.fx.photoView;
+      const shotCam = new THREE.PerspectiveCamera(62, 1, 0.1, 120);
+      shotCam.position.set(v.x, v.y, v.z);
+      shotCam.lookAt(v.lookX, v.lookY, v.lookZ);
+      const size = renderer.getSize(new THREE.Vector2());
+      const ratio = renderer.getPixelRatio();
+      renderer.setPixelRatio(1);
+      renderer.setSize(640, 640, false);
+      renderer.render(scene, shotCam);
+      const strip = makePhotoStrip(renderer.domElement);
+      renderer.setPixelRatio(ratio);
+      renderer.setSize(size.x, size.y, false);
+      renderer.render(scene, camera);
+      world.fx.photo(strip);
+      // herunterladen
+      const a = document.createElement('a');
+      a.href = strip.toDataURL('image/png');
+      a.download = 'arcade-photo.png';
+      a.click();
+      toast('📸 KLICK! Foto gespeichert (arcade-photo.png)', '#ff2bd6', 3000);
+    }, 1200);
+  }
+  function makePhotoStrip(src) {
+    const c = document.createElement('canvas');
+    c.width = 720;
+    c.height = 900;
+    const g = c.getContext('2d');
+    g.fillStyle = '#fff';
+    g.fillRect(0, 0, c.width, c.height);
+    g.drawImage(src, 40, 40, 640, 640);
+    g.strokeStyle = '#ff2bd6';
+    g.lineWidth = 10;
+    g.strokeRect(40, 40, 640, 640);
+    g.textAlign = 'center';
+    g.fillStyle = '#120a24';
+    g.font = `40px ${FONT}`;
+    g.fillText('the ARCADE.', 360, 770);
+    g.font = `18px ${FONT}`;
+    g.fillStyle = '#ff2bd6';
+    g.fillText(new Date().toLocaleDateString('de-DE') + '  ·  GAME ON!', 360, 830);
+    return c;
+  }
   const interactables = [
     ...cabinets.map((c) => ({
       x: c.group.position.x, z: c.group.position.z,
@@ -430,7 +512,7 @@ async function init3D() {
       label: `${c.machine.title} spielen`, color: c.machine.color,
       action: () => openGame(c.machine),
     })),
-    ...world.spots.map((s) => ({ ...s, action: ACTIONS[s.id] })),
+    ...world.spots.map((s) => ({ ...s, action: () => ACTIONS[s.id]?.(s) })),
   ];
 
   // ---------- Ruhmeshalle ----------
@@ -788,9 +870,14 @@ function buildCabinet(machine) {
   return { group, screenMat, texOn, texOff };
 }
 
+// Freie Stellplätze bekommen einen zweiten Automaten der beliebtesten Spiele
+// (wie in einer echten Halle – gleicher Highscore wie das Original).
+const EXTRA_COPIES = ['snake', 'pong', 'space', 'breakout'];
+
 function placeMachines(scene) {
   // Stellplätze stehen in world.js (Doppelreihe, Insel, Geheimecke ...)
-  return MACHINES.slice(0, MACHINE_SPOTS.length).map((machine, i) => {
+  const list = [...MACHINES, ...EXTRA_COPIES.map((id) => MACHINES.find((m) => m.id === id)).filter(Boolean)];
+  return list.slice(0, MACHINE_SPOTS.length).map((machine, i) => {
     const spot = MACHINE_SPOTS[i];
     const cab = buildCabinet(machine);
     cab.group.position.set(spot.x, 0, spot.z);
