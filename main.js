@@ -3,6 +3,7 @@ import { PointerLockControls } from 'three/addons/controls/PointerLockControls.j
 import { MACHINES, PROP_GAMES } from './machines.js';
 import { buildWorld, MACHINE_SPOTS, SPAWN, WORLD_LIMIT, FONT, NEON, PRIZES, insideHall } from './world.js';
 import { createJukebox } from './music.js';
+import { SHOPS, YUM } from './shops.js';
 
 // ======================================================================
 //  Einstellungen
@@ -27,6 +28,7 @@ const overlay = $('game-overlay');
 const gameCanvas = $('game-canvas');
 const gameTitle = $('game-title');
 const gameBest = $('game-best');
+const gameCoins = $('game-coins');
 const closeBtn = $('close-game');
 const touchUI = $('touch-ui');
 const stickBase = $('stick-base');
@@ -98,7 +100,10 @@ function coinSound() {
 function fanfare() {
   [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => beep(f, i === 3 ? 0.4 : 0.1), i * 110));
 }
-const jukebox = createJukebox(getAudio);
+// Gesperrte Songs gibt's erst nach dem Kauf der Schallplatte im VINYL-Laden
+const SONG_ITEM = {};
+SHOPS.forEach((sh) => sh.items.forEach((it) => { if (it.song) SONG_ITEM[it.song] = it.id; }));
+const jukebox = createJukebox(getAudio, (song) => owned.has(SONG_ITEM[song.name]));
 
 // App im Hintergrund (Handy gesperrt, anderer Tab) -> Ton anhalten, sonst weiterspielen
 document.addEventListener('visibilitychange', () => {
@@ -120,11 +125,45 @@ let tickets = load('arcade-tickets', 0);
 let myPrizes = load('arcade-prizes', {});   // { 'ROBOT': 2, ... }
 const prizeCount = () => Object.values(myPrizes).reduce((a, b) => a + b, 0);
 
+// ---------- Geld (Münzen) ----------
+// Jede Runde an einem Automaten kostet Münzen. Man startet mit 10.
+// Neue Münzen: aufsammeln (liegen überall), Pizza ausliefern, Teller spülen im DINER, Sofa durchsuchen.
+let coins = load('arcade-coins', 10);
+const owned = new Set(load('arcade-items', []));     // gekaufte Sammel-Sachen + Schallplatten
+const boost = { speedUntil: 0, lucky: 0 };           // Milchshake/Kaffee + Glücks-Donut
+let luckyRound = false;                              // läuft gerade ein Spiel mit doppelten Tickets?
+let job = null;                                      // Pizza-Job: { target, until }
+
+function addCoins(n, why = '') {
+  if (n <= 0) return;
+  coins += n;
+  save('arcade-coins', coins);
+  updateHud();
+  beep(1568, 0.05, 'square', 0.05);
+  setTimeout(() => beep(2093, 0.08, 'square', 0.05), 60);
+  toast(`+${n} 🪙 ${why}`, '#ffd23f', 1400);
+}
+function spendCoins(n) {
+  if (coins < n) return false;
+  coins -= n;
+  save('arcade-coins', coins);
+  updateHud();
+  return true;
+}
+function brokeToast() {
+  beep(160, 0.25, 'sawtooth', 0.06);
+  toast('🪙 Keine Münzen! Sammel welche draußen ein, liefer Pizza aus oder spül Teller im DINER.', '#ff3b3b', 3800);
+}
+
 function updateHud() {
-  hud.innerHTML = `<span>🎟 ${tickets}</span><span>🏆 ${prizeCount()}</span>`;
+  const speed = boost.speedUntil > performance.now() ? `<span>⚡ ${Math.ceil((boost.speedUntil - performance.now()) / 1000)}s</span>` : '';
+  const lucky = boost.lucky > 0 ? `<span>🍩 x2 · ${boost.lucky}</span>` : '';
+  const jobTxt = job ? `<span class="job">🍕 → ${job.target.name} · ${Math.max(0, Math.ceil((job.until - performance.now()) / 1000))}s</span>` : '';
+  hud.innerHTML = `<span>🪙 ${coins}</span><span>🎟 ${tickets}</span><span>🏆 ${prizeCount()}</span>${speed}${lucky}${jobTxt}`;
+  if (gameCoins) gameCoins.textContent = `🪙 ${coins}`;
 }
 function addTickets(n) {
-  n = Math.max(0, Math.round(n));
+  n = Math.max(0, Math.round(n)) * (luckyRound ? 2 : 1);   // Glücks-Donut = doppelt
   if (!n) return;
   tickets += n;
   save('arcade-tickets', tickets);
@@ -166,14 +205,14 @@ function confetti(n = 90) {
 //  Party-Modus (Geheimcode!)
 // ======================================================================
 let partyUntil = 0;
-function startParty() {
-  partyUntil = performance.now() + 45000;
-  jukebox.play(1);
+function startParty(secs = 45, text = '🎉 PARTY MODE! 🎉') {
+  partyUntil = performance.now() + secs * 1000;
+  if (!jukebox.playing) jukebox.play(1);
   if (inGame) jukebox.duck(true);
   confetti(140);
-  toast('🎉 PARTY MODE! 🎉', '#39ff14', 3500);
+  toast(text, '#39ff14', 3500);
 }
-window.addEventListener('arcade:party', startParty);
+window.addEventListener('arcade:party', () => startParty());
 const partyOn = () => performance.now() < partyUntil;
 
 // ======================================================================
@@ -200,7 +239,6 @@ async function openGame(machine) {
   touchUI.classList.add('hidden');
   hud.classList.add('hidden');
   jukebox.duck(true);
-  coinSound();
 
   startScreen.classList.add('hidden');
   promptEl.classList.add('hidden');
@@ -208,6 +246,8 @@ async function openGame(machine) {
   gameTitle.textContent = machine.title;
   gameTitle.style.color = machine.color;
   updateBest(machine.id);
+  gameCoins.textContent = `🪙 ${coins}`;
+  gameCoins.title = machine.cost === 0 ? '' : `${machine.cost ?? 1} Münze(n) pro Runde`;
 
   const ctx = gameCanvas.getContext('2d');
   if (!machine.load) {
@@ -217,11 +257,29 @@ async function openGame(machine) {
   try {
     const mod = await machine.load();
     if (token !== openToken || !inGame) return; // schon wieder geschlossen
+    const cost = machine.cost ?? 1;
+    luckyRound = false;
     stopGame = mod.start(gameCanvas, {
       color: machine.color,
       best: storageFor(machine.id),
       sound: beep,
       tickets: addTickets,
+      // Münze einwerfen: das Spiel fragt vor jeder Runde. false = kein Geld, Runde startet nicht.
+      pay: cost > 0 ? () => {
+        if (!spendCoins(cost)) { brokeToast(); return false; }
+        coinSound();
+        luckyRound = boost.lucky > 0;
+        if (luckyRound) { boost.lucky--; updateHud(); toast('🍩 LUCKY! Doppelte Tickets in dieser Runde', '#ff8a00', 1800); }
+        return true;
+      } : undefined,
+      // Jobs (Spülen) zahlen Münzen aus
+      earn: (n) => addCoins(n, 'Lohn'),
+      // Laden
+      shop: machine.shop,
+      coins: () => coins,
+      owns: (it) => (it.effect === 'collect' || it.effect === 'song') && owned.has(it.id),
+      buy: (it) => buyItem(it),
+      close: () => closeGame(true),
     });
   } catch (err) {
     console.error(err);
@@ -240,6 +298,61 @@ function closeGame(relock) {
   onGameClosed();
   if (relock && resumeWalking) resumeWalking();
   else showPause();
+}
+
+// ======================================================================
+//  Einkaufen in den Läden (Artikel stehen in shops.js)
+//  Gibt { ok, msg, close } zurück – das zeigt der Laden-Bildschirm an.
+// ======================================================================
+let startJob = () => {};     // wird von init3D gesetzt (braucht die Lieferziele)
+const DISHES = { id: 'dishes', title: 'DISH DUTY', color: '#00e5ff', unit: ' PLATES', cost: 0, load: () => import('./games/dishes.js') };
+
+function buyItem(it) {
+  const once = it.effect === 'collect' || it.effect === 'song';
+  if (once && owned.has(it.id)) return { ok: false, msg: 'YOU ALREADY HAVE IT' };
+  if (it.effect === 'job') {
+    if (it.job === 'pizza') {
+      if (job) return { ok: false, msg: 'FINISH YOUR DELIVERY FIRST!' };
+      startJob();
+      return { ok: true, msg: 'GO GO GO! FOLLOW THE LIGHT', close: true };
+    }
+    if (it.job === 'dishes') {
+      // Laden schließen und gleich das Spül-Spiel öffnen
+      setTimeout(() => { closeGame(true); setTimeout(() => openGame(DISHES), 60); }, 500);
+      return { ok: true, msg: 'GRAB A SPONGE!' };
+    }
+  }
+  if (!spendCoins(it.price)) return { ok: false, msg: `NEED ${it.price} COINS (YOU HAVE ${coins})` };
+  switch (it.effect) {
+    case 'food':
+      setTimeout(() => toast(`${it.name}: ${YUM[Math.floor(Math.random() * YUM.length)]}`, '#ff8a00', 2000), 300);
+      return { ok: true, msg: 'ENJOY!' };
+    case 'speed':
+      boost.speedUntil = Math.max(boost.speedUntil, performance.now()) + it.secs * 1000;
+      updateHud();
+      return { ok: true, msg: `ZOOM! FASTER FOR ${it.secs}S` };
+    case 'lucky':
+      boost.lucky += it.games;
+      updateHud();
+      return { ok: true, msg: `2X TICKETS: NEXT ${boost.lucky} GAMES` };
+    case 'party':
+      setTimeout(() => startParty(it.secs, '🌈 RAINBOW SCOOP!'), 800);
+      return { ok: true, msg: 'TASTE THE RAINBOW!', close: true };
+    case 'tickets':
+      addTickets(it.value);
+      return { ok: true, msg: `+${it.value} TICKETS!` };
+    case 'collect':
+    case 'song':
+      owned.add(it.id);
+      save('arcade-items', [...owned]);
+      onGameClosed();
+      if (it.effect === 'song') {
+        setTimeout(() => { jukebox.playName(it.song); toast(`♪ ${it.song} – jetzt auch in der Jukebox!`, '#7c4dff', 3000); }, 300);
+        return { ok: true, msg: 'NEW SONG UNLOCKED!' };
+      }
+      return { ok: true, msg: 'ADDED TO YOUR COLLECTION!' };
+  }
+  return { ok: false, msg: '???' };
 }
 
 function drawComingSoon(g, machine, text = 'COMING SOON') {
@@ -352,6 +465,11 @@ async function init3D() {
       document.documentElement.requestFullscreen?.({ navigationUI: 'hide' })?.catch(() => {});
     }
     resumeWalking();
+    // beim allerersten Mal kurz erklären, wie das mit dem Geld läuft
+    if (!load('arcade-money-intro', false)) {
+      save('arcade-money-intro', true);
+      setTimeout(() => toast('🪙 Du hast 10 Münzen. Jede Runde kostet 1 Münze. Mehr Geld: Münzen einsammeln, Pizza ausliefern, Teller spülen!', '#ffd23f', 6000), 1500);
+    }
   });
   resetTouch = () => {
     Object.assign(stick, { id: null, x: 0, y: 0 });
@@ -386,6 +504,7 @@ async function init3D() {
   const DRINKS = ['🥤 NEON COLA', '🧃 PIXEL JUICE', '🥛 MILKSHAKE', '🫧 BUBBLE SODA', '⚡ ENERGY 8-BIT'];
   const pick = (list) => list[Math.floor(Math.random() * list.length)];
   const clunk = () => { beep(140, 0.08, 'square', 0.08); setTimeout(() => beep(90, 0.15, 'square', 0.08), 260); };
+  let sofaNext = 0;
   const ACTIONS = {
     bell: () => {
       beep(1568, 0.7, 'sine', 0.09);
@@ -424,6 +543,8 @@ async function init3D() {
     },
     // Flipper: eine Kugel spielen – Zufallspunkte, ab und zu ein Ticket
     pinball: (spot) => {
+      if (!spendCoins(1)) { brokeToast(); return; }
+      coinSound();
       world.fx.pinball(spot.index);
       const pts = Math.round((5 + Math.random() ** 2 * 120)) * 1000;
       for (let i = 0; i < 10; i++) setTimeout(() => beep(400 + Math.random() * 900, 0.05, 'square', 0.04), i * 180);
@@ -435,6 +556,8 @@ async function init3D() {
     },
     // Basketball: Wurf mit ~55 % Trefferchance
     hoops: (spot) => {
+      if (world.fx.busy?.(spot.index)) return;
+      if (!spendCoins(1)) { brokeToast(); return; }
       const hit = Math.random() < 0.55;
       const started = world.fx.shoot(spot.index, hit, (ok) => {
         if (ok) { beep(1046, 0.08, 'square', 0.06); setTimeout(() => beep(1568, 0.12, 'square', 0.06), 90); addTickets(1); }
@@ -446,7 +569,17 @@ async function init3D() {
     shop: (spot) => {
       beep(1318, 0.12, 'sine', 0.06);
       setTimeout(() => beep(988, 0.25, 'sine', 0.06), 140);
-      toast(`🚧 ${spot.shop}: COMING SOON – noch geschlossen`, spot.color, 2600);
+      const shop = SHOPS.find((s) => s.name === spot.shop);
+      openGame({ id: 'shop-' + shop.name, title: shop.name, color: shop.sign, cost: 0, shop, load: () => import('./games/shop.js') });
+    },
+    // Sofa: unter den Kissen liegt manchmal Kleingeld
+    sofa: () => {
+      const now = performance.now();
+      if (now < sofaNext) { toast('Da ist nur noch Krümel… 🍪 Schau später nochmal.', '#7c4dff', 2000); return; }
+      sofaNext = now + 90000;
+      const n = pick([0, 1, 1, 2, 2, 3]);
+      if (n) addCoins(n, 'unter dem Kissen!');
+      else toast(pick(['Ein alter Kaugummi. Igitt! 🤢', 'Eine Socke?! 🧦', 'Ein Popcorn-Krümel. 🍿']), '#7c4dff', 2200);
     },
   };
 
@@ -525,10 +658,46 @@ async function init3D() {
       }),
       { title: 'TICKETS', value: String(tickets), color: '#ffe600' },
       { title: 'PRIZES', value: String(prizeCount()), color: '#39ff14' },
+      { title: 'COLLECTION', value: `${owned.size}/${SHOPS.reduce((n, sh) => n + sh.items.filter((i) => i.effect === 'collect' || i.effect === 'song').length, 0)}`, color: '#ff8a00' },
     ]);
   }
   drawFame();
   onGameClosed = drawFame;
+
+  // ---------- Pizza-Job: Pizza zu einem zufälligen Ziel bringen, bevor sie kalt ist ----------
+  startJob = () => {
+    const here = camera.position;
+    const options = world.targets.filter((tg) => tg.name !== 'PIZZA' && Math.hypot(tg.x - here.x, tg.z - here.z) > 12);
+    const target = pick(options);
+    const dist = Math.hypot(target.x - here.x, target.z - here.z);
+    const secs = Math.round(12 + dist / 3.2);                  // weiter weg = mehr Zeit
+    job = { target, until: performance.now() + secs * 1000, secs, dist };
+    world.fx.beacon(target);
+    setTimeout(() => toast(`🍕 Bring die Pizza zu: ${target.name} (${secs}s) – folge dem Lichtstrahl!`, '#ff8a00', 3500), 900);
+    updateHud();
+  };
+  function updateJob() {
+    if (!job) return;
+    const p = camera.position;
+    const left = job.until - performance.now();
+    if (Math.hypot(job.target.x - p.x, job.target.z - p.z) < 1.8) {
+      // Lohn: Grundlohn nach Strecke + Trinkgeld für übrige Zeit
+      const pay = Math.round(3 + job.dist / 12 + Math.max(0, left / 1000) / 6);
+      world.fx.beacon(null);
+      job = null;
+      fanfare();
+      addCoins(pay, '– Pizza geliefert! 🍕');
+      return;
+    }
+    if (left <= 0) {
+      world.fx.beacon(null);
+      job = null;
+      beep(140, 0.4, 'sawtooth', 0.06);
+      toast('🥶 Zu spät – die Pizza ist kalt. Hol dir bei PIZZA einen neuen Auftrag!', '#ff3b3b', 3200);
+      updateHud();
+    }
+  }
+  let hudTick = 0;
 
   // ---------- Tastatur ----------
   const keys = {};
@@ -718,10 +887,11 @@ async function init3D() {
 
       // erst vorwärts, dann seitwärts – so kann man an Wänden "entlang rutschen"
       const before = pos.clone();
-      controls.moveForward((f / len) * SPEED * run * dt);
+      const fast = boost.speedUntil > performance.now() ? 1.5 : 1;   // Kaffee/Milchshake
+      controls.moveForward((f / len) * SPEED * run * fast * dt);
       if (collides(pos)) pos.copy(before);
       const mid = pos.clone();
-      controls.moveRight((r / len) * SPEED * run * dt);
+      controls.moveRight((r / len) * SPEED * run * fast * dt);
       if (collides(pos)) pos.copy(mid);
 
       // leichtes Wippen beim Laufen
@@ -741,7 +911,12 @@ async function init3D() {
     }
 
     const party = partyOn();
-    world.update(t, dt, { player: camera.position, beat: jukebox.beat(), songName: jukebox.songName, party });
+    const found = world.update(t, dt, { player: camera.position, beat: jukebox.beat(), songName: jukebox.songName, party });
+    if (found) addCoins(found);
+    updateJob();
+    // Anzeige oben (Job-Zeit, Boost) einmal pro Sekunde auffrischen
+    hudTick += dt;
+    if (hudTick > 0.5) { hudTick = 0; if (job || boost.speedUntil > performance.now() - 1000) updateHud(); }
 
     // Bildschirme blinken "PRESS E"
     cabinets.forEach((c, i) => {

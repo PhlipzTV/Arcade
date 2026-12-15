@@ -1,7 +1,7 @@
 // BREAKOUT – Schläger mit Pfeiltasten/AD (halten) oder Maus/Finger bewegen, Leertaste schießt den Ball ab.
 // 3 Leben, jede leere Wand = nächstes Level (schneller). Tickets = Punkte / 10.
 
-export function start(canvas, { color, best, sound, tickets }) {
+export function start(canvas, { color, best, sound, tickets, pay }) {
   const g = canvas.getContext('2d');
   const W = canvas.width;
   const H = canvas.height;
@@ -33,6 +33,7 @@ export function start(canvas, { color, best, sound, tickets }) {
   }
 
   function newGame() {
+    if (pay && !pay()) return;   // Münze einwerfen (main.js)
     score = 0; lives = 3; level = 1;
     buildLevel();
     state = 'play';

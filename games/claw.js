@@ -1,7 +1,7 @@
 // CLAW – der Greifautomat. Der Greifer fährt hin und her, Leertaste (oder Tippen) lässt ihn fallen.
 // 5 Versuche pro Runde. Jeder gewonnene Preis = 10 Tickets.
 
-export function start(canvas, { color, best, sound, tickets }) {
+export function start(canvas, { color, best, sound, tickets, pay }) {
   const g = canvas.getContext('2d');
   const W = canvas.width;
   const H = canvas.height;
@@ -41,6 +41,7 @@ export function start(canvas, { color, best, sound, tickets }) {
     e.preventDefault();
     if (e.repeat) return;
     if (state === 'over') { reset(); return; }
+    if (state === 'ready' && pay && !pay()) return;   // neue Runde = Münze einwerfen
     if (state === 'ready' || state === 'move') {
       state = 'down';
       sound(440, 0.08);
@@ -72,6 +73,7 @@ export function start(canvas, { color, best, sound, tickets }) {
       }
     }
 
+    if (state === 'ready' && pay && !pay()) return;   // neue Runde = Münze einwerfen
     if (state === 'ready' || state === 'move') {
       claw.x += claw.dir * 150 * dt;
       if (claw.x > W - 40) { claw.x = W - 40; claw.dir = -1; }

@@ -2,7 +2,7 @@
 // Mit der Maus/dem Finger direkt auf eine Karte tippen. Bestwert = wenigste Züge (weniger ist besser).
 // Tickets: 30 minus Züge über 8 (mindestens 3).
 
-export function start(canvas, { color, best, sound, tickets }) {
+export function start(canvas, { color, best, sound, tickets, pay }) {
   const g = canvas.getContext('2d');
   const W = canvas.width;
   const H = canvas.height;
@@ -27,6 +27,7 @@ export function start(canvas, { color, best, sound, tickets }) {
   }
 
   function newGame() {
+    if (pay && !pay()) return;   // Münze einwerfen (main.js)
     cards = shuffle([...Array(8).keys(), ...Array(8).keys()]).map((id) => ({ id, up: false, done: false, flip: 0 }));
     cursor = 0; open = []; moves = 0; found = 0; lock = 0;
     state = 'play';

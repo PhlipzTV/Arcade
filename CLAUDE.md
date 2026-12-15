@@ -36,9 +36,11 @@ Dann im Browser `http://localhost:3000` bzw. `http://localhost:8000` öffnen.
 | `style.css` | Neon-Look, Startbildschirm, Overlay |
 | `main.js` | Start, Automaten bauen (freie Plätze bekommen Zweit-Automaten, `EXTRA_COPIES`), Laufen, Kollision, E-Interaktion (alle Dinge in `ACTIONS`), Fotoautomat, Tickets & Preise, Party-Modus, Ruhmeshalle füllen |
 | `world.js` | Die Halle: Gebäude, Einrichtung, Tanzfläche + Discokugel, Jukebox, Flipper, Basketball, Fotoautomat, Pflanzen, Ruhmeshalle, Licht, Stellplätze (`MACHINE_SPOTS`), interaktive Stellen (`spots`), Effekte für main.js (`fx`), Preisliste (`PRIZES`) |
-| `town.js` | Die Stadt draußen: Läden gegenüber (TOYS, COMICS, PIZZA, DINER, VINYL, ICE CREAM, DONUTS), Bowling nebenan, Parkplatz, Laternen, Bäume, Bänke, Zebrastreifen |
+| `town.js` | Die Stadt draußen bei Nacht: begehbare Läden gegenüber (Theke, Verkäufer, Regale, Speisekarte), Bowling, Parkplatz, 2 Wohnhäuser, Laternen, Bäume, Bänke, Zebrastreifen, Lieferziele (`targets`), Münz-Plätze |
+| `shops.js` | Welche Läden es gibt und was man dort kaufen kann (Preis + Wirkung) |
+| `money.js` | Münzen zum Aufsammeln (wachsen nach), Leuchtstrahl fürs Pizza-Ausliefern, Glüh-Effekt |
 | `build.js` | Kleine Bau-Helfer (Kasten, Zylinder, Leuchtschrift, Bild, Auto), benutzt von world.js und town.js |
-| `music.js` | Chiptune-Jukebox: Songs werden live per Web Audio erzeugt |
+| `music.js` | Chiptune-Jukebox: Songs werden live per Web Audio erzeugt (3 Songs gesperrt – Schallplatten im VINYL-Laden) |
 | `machines.js` | Liste aller Automaten (Titel, Farbe, welches Spiel) + `PROP_GAMES` (Greifautomat, Air-Hockey) |
 | `games/*.js` | Die Minispiele, eins pro Datei |
 
@@ -51,6 +53,9 @@ Dann im Browser `http://localhost:3000` bzw. `http://localhost:8000` öffnen.
      // best.get() / best.set(wert): Highscore lesen/speichern
      // sound(freq, dauer, typ, lautstärke): kurzer Piepton
      // tickets(n): schenkt dem Spieler n Tickets (für die Preis-Theke)
+     // pay(): vor JEDER neuen Runde aufrufen – false = keine Münzen, Runde nicht starten
+     //        (bei Spielen mit cost: 0 ist pay undefined, also: if (pay && !pay()) return;)
+     // earn(n): zahlt n Münzen aus (für Jobs wie das Spülen)
      // ... Spiel starten, Tasten-Listener auf window ...
      return () => { /* alles aufräumen: Timer stoppen, Listener entfernen */ };
    }
@@ -60,6 +65,11 @@ Dann im Browser `http://localhost:3000` bzw. `http://localhost:8000` öffnen.
 4. **Esc** ist reserviert (schließt das Spiel). Leertaste/Enter = Start/Neustart.
 5. Auf dem Handy wird Tippen zur Leertaste und Wischen zu Pfeiltasten – ein Spiel, das nur diese Tasten braucht, läuft also automatisch auch auf dem Handy.
    Außerdem gibt es im Spiel-Fenster ein Steuerkreuz + A-Knopf (schickt Pfeiltasten/Leertaste, gedrückt halten geht auch).
+
+## Geld (Münzen 🪙)
+- Start mit 10 Münzen (`arcade-coins`). Automaten kosten 1 pro Runde, CLAW + AIR HOCKEY 2, Flipper + Basketball 1, ??? gratis (`cost` in machines.js).
+- Geld verdienen: Münzen liegen überall (Stadt, Läden, Halle) und wachsen nach 1–2 Min. nach · Pizza-Job bei PIZZA (Lichtstrahl zeigt das Ziel, Lohn nach Strecke + Restzeit) · Teller spülen im DINER (`games/dishes.js`, 1 Münze pro Teller) · Sofa in der Chill-Ecke durchsuchen (alle 90 s).
+- Läden: an der Theke E → Speisekarte (`games/shop.js`). Wirkungen: Kaffee/Milchshake = schneller laufen, Glücks-Donut = doppelte Tickets, Regenbogen-Eis = Mini-Party, Party-Pizza = Tickets, Schallplatten = neue Jukebox-Songs, Comics/Spielzeug = Sammlung (`arcade-items`, steht in der HALL OF FAME).
 
 ## Handy & Tablet
 - Erkennung: `TOUCH` in `main.js` (Touchscreen ohne feine Maus). Body bekommt die Klasse `touch`.
@@ -89,7 +99,7 @@ Dann im Browser `http://localhost:3000` bzw. `http://localhost:8000` öffnen.
 - [x] Tanzfläche, Türglocke, Klingel, Snacks, flackerndes OPEN-Schild, Autos
 - [ ] Ideen für später: gewonnene Preise im eigenen Regal ausstellen, Karte, Hupe bei Autos
 - [x] Deko: Empfang mit Preistafel, Ticket-Automat, Preis-Theke, Greifautomat, Air-Hockey, Chill-Ecke, Snack-/Getränkeautomat
-- [ ] Läden draußen begehbar machen (die Fassaden stehen schon in `town.js`, Türen sagen „COMING SOON“)
+- [x] Nacht, begehbare Läden mit Einkauf, Münzen + Jobs (Pizza ausliefern, Spülen)
 - [x] Handy-Steuerung: links ziehen = Joystick, rechts wischen = umsehen, Schild antippen = spielen; in Spielen Tippen = Leertaste, Wischen = Pfeiltaste
 - [ ] Veröffentlichen über Cloudflare Pages
 

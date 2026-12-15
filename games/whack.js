@@ -2,7 +2,7 @@
 // Tippen/Klicken auf ein Loch, Tasten 1–9, oder Pfeiltasten + Leertaste/A.
 // Normal +1, Gold +3, Bombe −2. Tickets = Punkte.
 
-export function start(canvas, { color, best, sound, tickets }) {
+export function start(canvas, { color, best, sound, tickets, pay }) {
   const g = canvas.getContext('2d');
   const W = canvas.width;
   const H = canvas.height;
@@ -22,6 +22,7 @@ export function start(canvas, { color, best, sound, tickets }) {
   }
 
   function newGame() {
+    if (pay && !pay()) return;   // Münze einwerfen (main.js)
     reset();
     state = 'play';
   }

@@ -1,7 +1,7 @@
 // REACTION – Leertaste drücken, sobald der Bildschirm grün wird.
 // Weniger Millisekunden = besser.
 
-export function start(canvas, { best, sound, tickets }) {
+export function start(canvas, { best, sound, tickets, pay }) {
   const g = canvas.getContext('2d');
   const W = canvas.width;
   const H = canvas.height;
@@ -56,6 +56,7 @@ export function start(canvas, { best, sound, tickets }) {
     if (e.repeat) return; // Taste gedrückt halten zählt nicht als neuer Druck
 
     if (state === 'idle' || state === 'result') {
+      if (pay && !pay()) return;   // Münze einwerfen
       wait();
     } else if (state === 'wait') {
       clearTimeout(timeout);

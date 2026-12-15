@@ -1,7 +1,7 @@
 // PONG gegen den Computer. Pfeiltasten/WASD (gedrückt halten) oder Maus/Finger ziehen.
 // Wer zuerst 7 Punkte hat, gewinnt. Punkt = 1 Ticket, Sieg = 15 Tickets. Bestwert = Siege.
 
-export function start(canvas, { color, best, sound, tickets }) {
+export function start(canvas, { color, best, sound, tickets, pay }) {
   const g = canvas.getContext('2d');
   const W = canvas.width;
   const H = canvas.height;
@@ -33,6 +33,7 @@ export function start(canvas, { color, best, sound, tickets }) {
   }
 
   function newGame() {
+    if (pay && !pay()) return;   // Münze einwerfen (main.js)
     score = [0, 0];
     me.y = cpu.y = H / 2;
     state = 'play';

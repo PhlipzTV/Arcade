@@ -1,7 +1,7 @@
 // SNAKE – Pfeiltasten oder WASD.
 // Jedes Spiel exportiert start(canvas, { color, best, sound }) und gibt eine Stopp-Funktion zurück.
 
-export function start(canvas, { color, best, sound, tickets }) {
+export function start(canvas, { color, best, sound, tickets, pay }) {
   const g = canvas.getContext('2d');
   const N = 20;                 // Felder pro Reihe
   const S = canvas.width / N;   // Größe eines Feldes in Pixeln
@@ -41,12 +41,18 @@ export function start(canvas, { color, best, sound, tickets }) {
       const [x, y] = DIRS[e.code];
       // nicht direkt umdrehen
       if (x !== -dir.x || y !== -dir.y) nextDir = { x, y };
-      if (state === 'ready') state = 'play';
+      if (state === 'ready') begin();
     } else if (e.code === 'Space' || e.code === 'Enter') {
       e.preventDefault();
       if (state === 'over') reset();
-      else if (state === 'ready') state = 'play';
+      else if (state === 'ready') begin();
     }
+  }
+
+  // Münze einwerfen (pay() kommt von main.js – ohne Münze kein Start)
+  function begin() {
+    if (pay && !pay()) return;
+    state = 'play';
   }
 
   function tick() {

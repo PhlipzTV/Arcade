@@ -1,7 +1,7 @@
 // AIR HOCKEY gegen den Computer. Schläger mit Maus/Finger ziehen oder mit Pfeiltasten/WASD.
 // Wer zuerst 5 Tore hat, gewinnt. Tor = 2 Tickets, Sieg = 20 Tickets.
 
-export function start(canvas, { color, best, sound, tickets }) {
+export function start(canvas, { color, best, sound, tickets, pay }) {
   const g = canvas.getContext('2d');
   const W = canvas.width;
   const H = canvas.height;
@@ -32,6 +32,7 @@ export function start(canvas, { color, best, sound, tickets }) {
   }
 
   function newGame() {
+    if (pay && !pay()) return;   // Münze einwerfen (main.js)
     score = [0, 0];
     me.x = W / 2; me.y = H - 80;
     cpu.x = W / 2; cpu.y = 80;

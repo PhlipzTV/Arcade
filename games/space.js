@@ -1,7 +1,7 @@
 // SPACE – kleiner Weltraum-Shooter. Links/Rechts (halten) oder Finger ziehen, Leertaste/A halten = Dauerfeuer.
 // Schwärme aus Drohnen fliegen in Wellen herein und schießen zurück. 3 Leben. Tickets = Punkte / 20.
 
-export function start(canvas, { color, best, sound, tickets }) {
+export function start(canvas, { color, best, sound, tickets, pay }) {
   const g = canvas.getContext('2d');
   const W = canvas.width;
   const H = canvas.height;
@@ -42,6 +42,7 @@ export function start(canvas, { color, best, sound, tickets }) {
   }
 
   function newGame() {
+    if (pay && !pay()) return;   // Münze einwerfen (main.js)
     score = 0; lives = 3; wave = 0;
     shots = []; foes = []; bolts = []; sparks = [];
     ship.x = W / 2; ship.inv = 1.5;

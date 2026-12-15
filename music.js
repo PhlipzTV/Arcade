@@ -37,9 +37,38 @@ export const SONGS = [
     lead: [2, null, null, 3, null, 2, 1, null],
     wave: 'triangle',
   },
+  // ---- Diese drei gibt es erst, wenn man die Schallplatte im VINYL-Laden kauft ----
+  {
+    name: 'SYNTH SUNSET',
+    locked: true,
+    bpm: 96,
+    chords: ['F', 'C', 'Dm', 'Bb', 'F', 'C', 'Bb', 'C'],
+    arp: [0, 2, 3, 2, 1, 2, 3, 2],
+    lead: [3, null, 2, 3, null, 1, 2, null],
+    wave: 'sawtooth',
+  },
+  {
+    name: 'ROBO FUNK',
+    locked: true,
+    bpm: 112,
+    chords: ['Em', 'Em', 'G', 'D', 'Em', 'Em', 'C', 'D'],
+    arp: [0, 0, 2, 0, 3, 0, 2, 1],
+    lead: [null, 3, null, 3, 2, null, 1, 2],
+    wave: 'square',
+  },
+  {
+    name: 'STARDUST',
+    locked: true,
+    bpm: 150,
+    chords: ['Am', 'G', 'F', 'E', 'Am', 'G', 'F', 'E'],
+    arp: [0, 1, 2, 3, 3, 2, 1, 0],
+    lead: [3, 2, 1, null, 3, 2, 3, null],
+    wave: 'square',
+  },
 ];
 
-export function createJukebox(getAudio) {
+// isUnlocked(song) sagt, ob ein gesperrter Song schon gekauft ist
+export function createJukebox(getAudio, isUnlocked = () => true) {
   let song = -1;          // -1 = aus
   let timer = null;
   let master = null;
@@ -154,10 +183,17 @@ export function createJukebox(getAudio) {
   return {
     // nächster Song; nach dem letzten wieder aus. Gibt den Namen zurück (oder null = aus)
     next() {
-      const n = song + 1;
+      let n = song + 1;
+      while (n < SONGS.length && SONGS[n].locked && !isUnlocked(SONGS[n])) n++;   // gesperrte überspringen
       if (n >= SONGS.length) { stop(); return null; }
       play(n);
       return SONGS[n].name;
+    },
+    // Song per Name spielen (z. B. direkt nach dem Kauf der Platte)
+    playName(name) {
+      const i = SONGS.findIndex((s) => s.name === name);
+      if (i >= 0) play(i);
+      return i >= 0;
     },
     play(index) { play(index); return SONGS[index].name; },
     stop,

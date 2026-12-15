@@ -8,6 +8,7 @@
 //   color  – Neonfarbe des Automaten
 //   unit   – Einheit hinter dem Highscore (optional)
 //   load   – lädt das Spiel; null = "COMING SOON"
+//   cost   – Münzen pro Runde (ohne Angabe: 1, 0 = gratis)
 //
 // Spiele bekommen zusätzlich tickets(n): schenkt dem Spieler n Tickets (für die Preis-Theke).
 
@@ -19,11 +20,11 @@ export const MACHINES = [
   { id: 'space',    title: 'SPACE',    color: '#7c4dff', unit: ' PTS', load: () => import('./games/space.js') },
   { id: 'memory',   title: 'MEMORY',   color: '#ff8a00', unit: ' MOVES', load: () => import('./games/memory.js') },
   { id: 'whack',    title: 'WHACK',    color: '#ff3b3b', unit: ' PTS', load: () => import('./games/whack.js') },
-  { id: 'secret',   title: '???',      color: '#ffffff', unit: 'x', load: () => import('./games/secret.js') },
+  { id: 'secret',   title: '???',      color: '#ffffff', unit: 'x', cost: 0, load: () => import('./games/secret.js') },
 ];
 
 // Spiele, die nicht in einem normalen Automaten stecken (Greifautomat, Air-Hockey-Tisch)
 export const PROP_GAMES = {
-  claw:   { id: 'claw',   title: 'CLAW',       color: '#ff2bd6', unit: ' PRIZES', load: () => import('./games/claw.js') },
-  hockey: { id: 'hockey', title: 'AIR HOCKEY', color: '#00e5ff', unit: ' WINS',   load: () => import('./games/airhockey.js') },
+  claw:   { id: 'claw',   title: 'CLAW',       color: '#ff2bd6', unit: ' PRIZES', cost: 2, load: () => import('./games/claw.js') },
+  hockey: { id: 'hockey', title: 'AIR HOCKEY', color: '#00e5ff', unit: ' WINS',   cost: 2, load: () => import('./games/airhockey.js') },
 };

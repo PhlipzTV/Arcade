@@ -6,6 +6,7 @@ import {
   FONT, NEON, std, basic, glassMat, box, cyl, ball, group, canvasTex, neonText, neonSignTex, boardTex, row, plane, buildCar,
 } from './build.js';
 import { buildTown } from './town.js';
+import { createCoins, createBeacon, glowSprite } from './money.js';
 
 export { FONT, NEON };
 
@@ -16,7 +17,7 @@ const FRONT = HALL.d / 2;                      // Innenseite der Vorderwand
 const FACADE = FRONT + HALL.wall;              // Außenseite der Vorderwand
 export const SPAWN = { x: 0, z: FACADE + 7 };  // Startpunkt: draußen vor der Tür
 export const WORLD_LIMIT = 90;                 // so weit kann man draußen laufen
-const SKY = 0xf3f3f7;
+const SKY = 0x07071a;                          // Nachthimmel
 const STREET_Z = FACADE + 14;                  // Mitte der Straße
 
 // Gewinne an der Preis-Theke (Preis in Tickets) – auch für main.js
@@ -113,6 +114,12 @@ export function buildWorld(scene, renderer) {
   trashBin(scene, solid, HALL.w / 2 - 0.5, 1.0);
   // Die Stadt draußen (town.js)
   const town = buildTown(scene, solid, { FACADE, STREET_Z, HALL_HALF: HALL.w / 2 + HALL.wall });
+  // Münzen: draußen (town.js) + ein paar in der Halle
+  const coins = createCoins(scene, [
+    ...town.coinSpots,
+    { x: -HALL.w / 2 + 1.7, z: HOOP_Z + 2.0 }, { x: -6.5, z: 0.4 }, { x: HALL.w / 2 - 0.8, z: -HALL.d / 2 + 0.8 }, { x: 3.6, z: -HALL.d / 2 + 1.0 },
+  ]);
+  const beacon = createBeacon(scene);
 
   // Dinge, mit denen man etwas machen kann (Position, Vorderseite, Text, Farbe)
   const R = -HALL.w / 2;
@@ -128,6 +135,7 @@ export function buildWorld(scene, renderer) {
     ...PINBALLS.map((p, i) => ({ id: 'pinball', index: i, x: PIN_X - 0.7, z: p.z, nx: -1, nz: 0, label: `${p.title} Flipper spielen`, color: p.color })),
     ...HOOPS.map((h, i) => ({ id: 'hoops', index: i, x: h.x, z: HOOP_Z + 1.3, nx: 0, nz: 1, label: 'Korb werfen', color: i ? '#00e5ff' : '#ff8a00' })),
     { id: 'photo', x: BOOTH.x + 0.7, z: BOOTH.z, nx: 1, nz: 0, label: 'Foto machen', color: '#ff2bd6' },
+    { id: 'sofa', x: -HALL.w / 2 + 1.45, z: FRONT - 12, nx: 1, nz: 0, label: 'Unter den Kissen suchen', color: '#7c4dff', reach: 2 },
     ...town.spots,
   ];
 
@@ -135,6 +143,7 @@ export function buildWorld(scene, renderer) {
   const fx = {
     // Flipper: Lichter blinken ein paar Sekunden
     pinball(i) { pinballs[i].play = 2.5; },
+    busy(i) { return hoops[i].t >= 0; },
     // Basketball: Wurf startet, done(treffer) kommt, wenn der Ball unten ist
     shoot(i, hit, done) {
       const h = hoops[i];
@@ -152,6 +161,8 @@ export function buildWorld(scene, renderer) {
       booth.photoMat.map = tex;
       booth.photoMat.needsUpdate = true;
     },
+    // Lieferziel anzeigen (x, z) oder ausblenden (null)
+    beacon(p) { if (p) beacon.show(p.x, p.z); else beacon.hide(); },
     // Blickpunkt für das Foto: aus dem Automaten heraus in die Halle
     photoView: { x: BOOTH.x + 1.0, y: 1.55, z: BOOTH.z, lookX: BOOTH.x + 10, lookY: 1.3, lookZ: BOOTH.z - 1 },
   };
@@ -161,6 +172,7 @@ export function buildWorld(scene, renderer) {
     dance.update(t, dt, state);
     jukebox.update(t, state);
     cars.update(dt);
+    beacon.update(t);
     disco.update(t, dt, state);
     ceiling.update(t);
     // Flipper-Lichter
@@ -201,9 +213,11 @@ export function buildWorld(scene, renderer) {
       else l.color.copy(l.userData.base);
       l.intensity = state.party ? 30 + 30 * state.beat : 40;
     });
+    // Münzen: gibt zurück, wie viele man gerade eingesammelt hat
+    return coins.update(t, dt, state.player);
   }
 
-  return { colliders, pulse, spots, update, fame, insideHall, fx };
+  return { colliders, pulse, spots, update, fame, insideHall, fx, targets: town.targets };
 }
 
 const xz = (p) => ({ x: p.x, z: p.z });
@@ -218,13 +232,33 @@ export function insideHall(pos) {
 // ======================================================================
 function buildOutside(scene, aniso) {
   scene.background = new THREE.Color(SKY);
-  scene.fog = new THREE.Fog(SKY, 35, 160);
+  scene.fog = new THREE.Fog(SKY, 30, 150);
+
+  // Sterne (feste Punkte am Himmel, ohne Nebel)
+  const starPos = [];
+  for (let i = 0; i < 700; i++) {
+    const a = Math.random() * Math.PI * 2;
+    const up = 0.08 + Math.random() * 0.92;
+    const r = 220;
+    starPos.push(Math.cos(a) * r * Math.sqrt(1 - up * up), up * r, Math.sin(a) * r * Math.sqrt(1 - up * up));
+  }
+  const starGeo = new THREE.BufferGeometry();
+  starGeo.setAttribute('position', new THREE.Float32BufferAttribute(starPos, 3));
+  scene.add(new THREE.Points(starGeo, new THREE.PointsMaterial({ color: 0xffffff, size: 1.6, sizeAttenuation: false, fog: false })));
+  // Mond mit Schein
+  const moon = new THREE.Mesh(new THREE.SphereGeometry(7, 24, 16), new THREE.MeshBasicMaterial({ color: 0xfff4d6, fog: false }));
+  moon.position.set(-70, 85, -150);
+  scene.add(moon);
+  const moonGlow = glowSprite(0xbfd4ff, 60, 0.35);
+  moonGlow.material.fog = false;
+  moonGlow.position.copy(moon.position);
+  scene.add(moonGlow);
 
   // Boden mit ganz feinem Raster, damit man beim Laufen merkt, dass man sich bewegt
   const gridTex = canvasTex(256, 256, (g) => {
-    g.fillStyle = '#fbfbfd';
+    g.fillStyle = '#0f0f1e';
     g.fillRect(0, 0, 256, 256);
-    g.fillStyle = '#e8e8f0';
+    g.fillStyle = '#1b1b33';
     g.fillRect(0, 0, 256, 3);
     g.fillRect(0, 0, 3, 256);
   });
@@ -238,12 +272,12 @@ function buildOutside(scene, aniso) {
 
   // Straße
   const roadTex = canvasTex(512, 256, (g, w, h) => {
-    g.fillStyle = '#34343e';
+    g.fillStyle = '#18181f';
     g.fillRect(0, 0, w, h);
-    g.fillStyle = '#f2f2f2';
+    g.fillStyle = '#9a9aa6';
     g.fillRect(0, 12, w, 8);
     g.fillRect(0, h - 20, w, 8);
-    g.fillStyle = '#ffd200';
+    g.fillStyle = '#c9a400';
     g.fillRect(0, h / 2 - 5, w / 2, 10);
   });
   roadTex.wrapS = THREE.RepeatWrapping;
@@ -256,7 +290,7 @@ function buildOutside(scene, aniso) {
 
   // Gehwege links und rechts der Straße
   for (const dz of [-4.5, 4.5]) {
-    const walk = new THREE.Mesh(new THREE.PlaneGeometry(400, 2), basic(0xdedee6));
+    const walk = new THREE.Mesh(new THREE.PlaneGeometry(400, 2), basic(0x262632));
     walk.rotation.x = -Math.PI / 2;
     walk.position.set(0, -0.01, STREET_Z + dz);
     scene.add(walk);
