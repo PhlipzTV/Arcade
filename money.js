@@ -54,6 +54,10 @@ export function createCoins(scene, points) {
   });
 
   return {
+    // Münzen, die gerade da liegen (für die Karte)
+    visible: () => coins.filter((c) => c.respawn <= 0).map((c) => ({ x: c.g.position.x, z: c.g.position.z, value: c.value })),
+    // alle sofort nachwachsen lassen (Ausschlafen in der Wohnung)
+    respawnAll() { for (const c of coins) if (c.respawn > 0) { c.respawn = 0; c.g.visible = true; } },
     // gibt zurück, wie viele Münzen man gerade aufgesammelt hat
     update(t, dt, player, reach = 0.75) {   // reach: Einsammel-Abstand (Münz-Magnet = größer)
       let got = 0;

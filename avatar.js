@@ -1,213 +1,342 @@
-// Deine Spielfigur mit den Klamotten aus dem THREADS-Laden.
-//   buildAvatar()                 – 3D-Figur (steht als "YOUR LOOK"-Puppe im Laden)
-//   dressAvatar(figur, outfit)    – zieht der 3D-Figur die Sachen an
-//   drawAvatar(g, x, y, s, outfit) – malt die Figur flach (ARCADE PASS, Laden-Menü)
-// outfit = { hat, glasses, top, shoes } – jeweils die id eines Artikels aus shops.js oder null.
+// Menschen-Figuren: deine Spielfigur, die Verkäufer und die "YOUR LOOK"-Puppen.
+//   buildAvatar(look)              – 3D-Figur mit Gelenken (Arme + Beine schwingen beim Laufen)
+//   dressAvatar(figur, outfit)     – zieht der Figur Sachen aus shops.js an
+//   animateAvatar(figur, phase, k) – Laufbewegung (phase läuft mit der Zeit, k = 0 stehen … 1 laufen)
+//   drawAvatar(g, x, y, s, outfit) – malt die Figur flach (ARCADE PASS, Laden-Menü, Kleiderschrank)
+//
+// look   = wie die Person an sich aussieht: { skin, hair: 'short'|'long'|'bun'|'bald', hairColor, shirt, pants, shoe, pose }
+//          pose: 'counter' = Hände auf der Theke (Verkäufer)
+// outfit = { hat, glasses, top, shoes } – jeweils die id eines Artikels aus shops.js (oder direkt ein Artikel-Objekt)
+//
+// Maße wie ein echter Mensch: ca. 1,78 m groß, Kopf ungefähr 1/7 der Körpergröße.
 
 import * as THREE from 'three';
 import { ITEMS } from './shops.js';
 
-const SKIN = '#f1c27d';
-const BASE_TOP = '#5a5a6e';    // ohne Oberteil: graues Shirt
-const JEANS = '#2c4a7a';
+export const PLAYER_LOOK = { skin: '#e0ac80', hair: 'short', hairColor: '#3b2416', shirt: '#5a5a6e', pants: '#2c4a7a', shoe: '#3a2a20' };
 
-const mat = (c) => new THREE.MeshBasicMaterial({ color: c });
-const piece = (outfit, slot) => (outfit?.[slot] ? ITEMS[outfit[slot]] : null);
+const mats = new Map();
+const mat = (c) => {
+  const key = String(c);
+  if (!mats.has(key)) mats.set(key, new THREE.MeshBasicMaterial({ color: c }));
+  return mats.get(key);
+};
+const piece = (outfit, slot) => {
+  const v = outfit?.[slot];
+  if (!v) return null;
+  return typeof v === 'object' ? v : ITEMS[v] || null;
+};
+const shade = (hex, f) => '#' + new THREE.Color(hex).multiplyScalar(f).getHexString();
 
 // ----------------------------------------------------------------------
 //  3D
 // ----------------------------------------------------------------------
-export function buildAvatar() {
-  const g = new THREE.Group();
-  const add = (geo, color, x, y, z) => {
-    const m = new THREE.Mesh(geo, mat(color));
-    m.position.set(x, y, z);
-    g.add(m);
-    return m;
-  };
-  // fester Körper (Beine kommen mit der Hose in dressAvatar)
-  add(new THREE.SphereGeometry(0.2, 16, 12), SKIN, 0, 1.62, 0);
-  for (const x of [-0.07, 0.07]) add(new THREE.BoxGeometry(0.04, 0.05, 0.02), '#111', x, 1.66, 0.19);
-  add(new THREE.BoxGeometry(0.1, 0.025, 0.02), '#b04040', 0, 1.55, 0.19);
-  // wechselnde Teile
-  g.userData.dress = new THREE.Group();
-  g.add(g.userData.dress);
-  dressAvatar(g, {});
-  return g;
+export function buildAvatar(look = {}) {
+  const root = new THREE.Group();
+  root.userData.look = { ...PLAYER_LOOK, ...look };
+  dressAvatar(root, {});
+  return root;
 }
 
-export function dressAvatar(avatar, outfit) {
-  const d = avatar.userData.dress;
-  while (d.children.length) {
-    const c = d.children.pop();
-    c.geometry?.dispose();
+export function dressAvatar(root, outfit) {
+  const L = root.userData.look;
+  root.userData.outfit = outfit;
+  // alten Körper wegräumen
+  if (root.userData.body) {
+    root.remove(root.userData.body);
+    root.userData.body.traverse((o) => o.geometry?.dispose());
   }
-  const add = (geo, color, x, y, z) => {
-    const m = new THREE.Mesh(geo, mat(color));
-    m.position.set(x, y, z);
-    d.add(m);
-    return m;
-  };
+  const body = new THREE.Group();
+  root.add(body);
+  root.userData.body = body;
+
   const top = piece(outfit, 'top');
   const hat = piece(outfit, 'hat');
   const gl = piece(outfit, 'glasses');
   const shoes = piece(outfit, 'shoes');
 
-  // Hose (Anzug = passende Anzughose)
-  for (const x of [-0.11, 0.11]) add(new THREE.CylinderGeometry(0.09, 0.09, 0.8, 10), top?.pants || JEANS, x, 0.5, 0);
+  const SKIN = L.skin;
+  const shirt = top ? top.color : L.shirt;
+  const pants = top?.pants || L.pants;
+  const longSleeves = top && top.look !== 'tee';
 
-  // Oberteil + Arme
-  const tc = top ? top.color : BASE_TOP;
-  add(new THREE.CylinderGeometry(0.24, 0.27, 0.62, 14), tc, 0, 1.18, 0);
-  for (const x of [-0.31, 0.31]) {
-    const a = add(new THREE.CylinderGeometry(0.07, 0.07, 0.55, 8), top?.look === 'tee' ? SKIN : tc, x, 1.15, 0);
-    a.rotation.z = x > 0 ? 0.15 : -0.15;
-    if (top?.look === 'tee') add(new THREE.CylinderGeometry(0.08, 0.08, 0.18, 8), tc, x * 0.95, 1.36, 0);
+  const mesh = (parent, geo, color, x = 0, y = 0, z = 0) => {
+    const m = new THREE.Mesh(geo, mat(color));
+    m.position.set(x, y, z);
+    parent.add(m);
+    return m;
+  };
+  const cyl = (rt, rb, h, seg = 10) => new THREE.CylinderGeometry(rt, rb, h, seg);
+  const sph = (r, a = 14, b = 10) => new THREE.SphereGeometry(r, a, b);
+  const bx = (w, h, d) => new THREE.BoxGeometry(w, h, d);
+  const pivot = (parent, x, y, z = 0) => {
+    const p = new THREE.Group();
+    p.position.set(x, y, z);
+    parent.add(p);
+    return p;
+  };
+
+  // --- Beine (Hüfte -> Knie -> Fuß) ---
+  const HIP = 0.92;
+  const legs = [];
+  for (const s of [-1, 1]) {
+    const hip = pivot(body, s * 0.09, HIP);
+    mesh(hip, cyl(0.078, 0.064, 0.44), pants, 0, -0.22);
+    const knee = pivot(hip, 0, -0.44);
+    mesh(knee, cyl(0.062, 0.05, 0.42), pants, 0, -0.21);
+    const sc = shoes ? shoes.color : L.shoe;
+    mesh(knee, bx(0.105, 0.07, 0.24), sc, 0, -0.445, 0.045);
+    if (shoes?.look === 'sneakers') mesh(knee, bx(0.11, 0.022, 0.245), '#ff2bd6', 0, -0.47, 0.045);
+    if (shoes?.look === 'loafers') mesh(knee, bx(0.06, 0.015, 0.03), '#ffd23f', 0, -0.41, 0.14);
+    if (shoes?.look === 'skates') {
+      for (const z of [-0.04, 0.13]) {
+        const w = mesh(knee, cyl(0.03, 0.03, 0.04, 8), '#ffe600', 0, -0.5, z);
+        w.rotation.z = Math.PI / 2;
+      }
+    }
+    legs.push({ hip, knee });
   }
-  if (top?.look === 'tee') add(new THREE.BoxGeometry(0.2, 0.2, 0.02), '#ffffff', 0, 1.22, 0.26);       // Aufdruck
+  // Becken
+  mesh(body, bx(0.3, 0.16, 0.19), pants, 0, 0.96);
+
+  // --- Oberkörper (etwas flach, oben breiter) ---
+  const torso = mesh(body, cyl(0.175, 0.145, 0.5, 16), shirt, 0, 1.25);
+  torso.scale.z = 0.62;
+  if (top?.look === 'tee') mesh(body, bx(0.13, 0.13, 0.01), '#ffffff', 0, 1.3, 0.11);
   if (top?.look === 'hoodie') {
-    const hood = add(new THREE.TorusGeometry(0.2, 0.07, 6, 14), tc, 0, 1.5, -0.04);
-    hood.rotation.x = Math.PI / 2;
-    for (const x of [-0.05, 0.05]) add(new THREE.CylinderGeometry(0.012, 0.012, 0.22, 4), '#ffffff', x, 1.32, 0.25);
+    const hood = mesh(body, new THREE.TorusGeometry(0.1, 0.045, 6, 14), shirt, 0, 1.5, -0.05);
+    hood.rotation.x = Math.PI / 2.4;
+    for (const x of [-0.035, 0.035]) mesh(body, cyl(0.006, 0.006, 0.14, 4), '#ffffff', x, 1.4, 0.105);
+    mesh(body, bx(0.18, 0.08, 0.01), shade(shirt, 0.8), 0, 1.11, 0.1);
   }
   if (top?.look === 'suit') {
-    // Hemd-Dreieck + Krawatte oder Fliege
-    add(new THREE.BoxGeometry(0.12, 0.3, 0.02), top.shirt || '#ffffff', 0, 1.33, 0.255);
-    if (top.bow) {
-      for (const x of [-0.045, 0.045]) add(new THREE.BoxGeometry(0.07, 0.06, 0.03), top.tie, x, 1.45, 0.27);
-    } else add(new THREE.BoxGeometry(0.05, 0.28, 0.03), top.tie, 0, 1.33, 0.27);
-    for (const y of [1.08, 0.98]) add(new THREE.SphereGeometry(0.018, 6, 4), '#222', 0.06, y, 0.27);
+    const v = mesh(body, new THREE.ConeGeometry(0.06, 0.2, 3), top.shirt || '#ffffff', 0, 1.4, 0.1);
+    v.rotation.x = Math.PI;
+    v.scale.z = 0.2;
+    if (top.bow) for (const x of [-0.028, 0.028]) mesh(body, bx(0.045, 0.035, 0.02), top.tie, x, 1.48, 0.11);
+    else mesh(body, bx(0.03, 0.18, 0.015), top.tie, 0, 1.38, 0.112);
+    for (const y of [1.2, 1.12]) mesh(body, sph(0.01, 6, 4), '#222', 0.03, y, 0.105);
   }
   if (top?.look === 'jacket') {
-    add(new THREE.BoxGeometry(0.03, 0.58, 0.02), '#7a5a00', 0, 1.18, 0.27);
-    for (const x of [-0.14, 0.14]) add(new THREE.BoxGeometry(0.1, 0.16, 0.02), '#fff1a8', x, 1.42, 0.24);
+    mesh(body, bx(0.015, 0.48, 0.01), '#7a5a00', 0, 1.25, 0.11);
+    for (const x of [-0.07, 0.07]) mesh(body, bx(0.06, 0.08, 0.02), '#fff1a8', x, 1.46, 0.09);
   }
 
-  // Hut
-  if (hat?.look === 'cap') {
-    add(new THREE.SphereGeometry(0.21, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), hat.color, 0, 1.68, 0);
-    add(new THREE.BoxGeometry(0.28, 0.025, 0.2), hat.color, 0, 1.69, 0.24);
-  } else if (hat?.look === 'beanie') {
-    add(new THREE.SphereGeometry(0.215, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), hat.color, 0, 1.66, 0);
-    add(new THREE.CylinderGeometry(0.22, 0.22, 0.07, 14), '#ffffff', 0, 1.69, 0);
-    add(new THREE.SphereGeometry(0.06, 8, 6), '#ffffff', 0, 1.9, 0);
-  } else if (hat?.look === 'tophat') {
-    add(new THREE.CylinderGeometry(0.3, 0.3, 0.03, 16), hat.color, 0, 1.78, 0);
-    add(new THREE.CylinderGeometry(0.17, 0.18, 0.34, 16), hat.color, 0, 1.96, 0);
-    add(new THREE.CylinderGeometry(0.182, 0.182, 0.06, 16), '#d8282a', 0, 1.83, 0);
-  } else if (hat?.look === 'crown') {
-    add(new THREE.CylinderGeometry(0.17, 0.17, 0.1, 14, 1, true), hat.color, 0, 1.84, 0);
-    for (let i = 0; i < 5; i++) {
-      const a = (i / 5) * Math.PI * 2;
-      add(new THREE.ConeGeometry(0.04, 0.1, 4), hat.color, Math.sin(a) * 0.16, 1.93, Math.cos(a) * 0.16);
-    }
-    add(new THREE.SphereGeometry(0.03, 6, 4), '#ff3b3b', 0, 1.84, 0.17);
+  // --- Arme (Schulter -> Ellbogen -> Hand) ---
+  const arms = [];
+  for (const s of [-1, 1]) {
+    mesh(body, sph(0.068), shirt, s * 0.185, 1.45);
+    const sh = pivot(body, s * 0.2, 1.45);
+    sh.rotation.z = s * 0.08;
+    mesh(sh, cyl(0.052, 0.045, 0.29), shirt, 0, -0.145);
+    const el = pivot(sh, 0, -0.29);
+    mesh(el, cyl(0.044, 0.037, 0.25), longSleeves ? shirt : SKIN, 0, -0.125);
+    mesh(el, sph(0.042), SKIN, 0, -0.28);
+    arms.push({ sh, el });
+  }
+
+  // --- Hals + Kopf ---
+  mesh(body, cyl(0.045, 0.05, 0.1), SKIN, 0, 1.54);
+  const head = pivot(body, 0, 1.67);
+  const skull = mesh(head, sph(0.105, 18, 14), SKIN);
+  skull.scale.set(0.9, 1.08, 1);
+  for (const s of [-1, 1]) {
+    mesh(head, sph(0.022, 8, 6), SKIN, s * 0.094, 0, -0.005);                  // Ohren
+    mesh(head, sph(0.013, 8, 6), '#1c1410', s * 0.035, 0.015, 0.088);          // Augen
+    mesh(head, bx(0.035, 0.008, 0.01), L.hairColor, s * 0.036, 0.042, 0.092);  // Augenbrauen
+  }
+  mesh(head, bx(0.02, 0.035, 0.03), shade(SKIN, 0.92), 0, -0.012, 0.1);         // Nase
+  mesh(head, bx(0.04, 0.008, 0.01), shade(SKIN, 0.6), 0, -0.05, 0.092);         // Mund
+
+  // Haare (unter einer Mütze nur ein bisschen)
+  if (L.hair !== 'bald') {
+    const hair = mesh(head, new THREE.SphereGeometry(0.112, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.5), L.hairColor, 0, 0.012, -0.008);
+    hair.scale.set(0.95, 1.12, 1.02);
+    hair.rotation.x = -0.22;
+    mesh(head, bx(0.18, 0.1, 0.06), L.hairColor, 0, -0.01, -0.07);          // Hinterkopf
+    if (L.hair === 'long') mesh(head, bx(0.2, 0.26, 0.07), L.hairColor, 0, -0.1, -0.06);
+    if (L.hair === 'bun') mesh(head, sph(0.045), L.hairColor, 0, 0.1, -0.07);
   }
 
   // Brille
   if (gl?.look === 'monocle') {
-    add(new THREE.TorusGeometry(0.05, 0.012, 6, 14), gl.color, 0.075, 1.66, 0.2);
-    add(new THREE.CylinderGeometry(0.004, 0.004, 0.2, 4), gl.color, 0.12, 1.55, 0.19);
+    mesh(head, new THREE.TorusGeometry(0.026, 0.006, 6, 14), gl.color, 0.035, 0.015, 0.1);
+    mesh(head, cyl(0.002, 0.002, 0.12, 4), gl.color, 0.06, -0.05, 0.095);
   } else if (gl) {
-    const [l, r] = gl.look === '3d' ? ['#ff3b3b', '#00b8ff'] : ['#111111', '#111111'];
-    add(new THREE.BoxGeometry(0.11, 0.07, 0.02), l, -0.075, 1.66, 0.2);
-    add(new THREE.BoxGeometry(0.11, 0.07, 0.02), r, 0.075, 1.66, 0.2);
-    add(new THREE.BoxGeometry(0.34, 0.02, 0.02), gl.look === '3d' ? '#ffffff' : '#222222', 0, 1.68, 0.2);
+    const [l, r] = gl.look === '3d' ? ['#ff3b3b', '#00b8ff'] : [gl.color || '#111', gl.color || '#111'];
+    mesh(head, bx(0.05, 0.03, 0.008), l, -0.036, 0.015, 0.1);
+    mesh(head, bx(0.05, 0.03, 0.008), r, 0.036, 0.015, 0.1);
+    mesh(head, bx(0.19, 0.008, 0.008), gl.look === '3d' ? '#ffffff' : '#222', 0, 0.03, 0.1);
   }
 
-  // Schuhe
-  for (const x of [-0.11, 0.11]) {
-    const c = shoes ? shoes.color : '#3a2a20';
-    add(new THREE.BoxGeometry(0.15, 0.09, 0.26), c, x, 0.1, 0.04);
-    if (shoes?.look === 'loafers') add(new THREE.BoxGeometry(0.1, 0.02, 0.05), '#ffd23f', x, 0.15, 0.13);
-    if (shoes?.look === 'sneakers') add(new THREE.BoxGeometry(0.155, 0.025, 0.265), '#ff2bd6', x, 0.065, 0.04);
-    if (shoes?.look === 'skates') {
-      for (const z of [-0.06, 0.13]) {
-        const w = add(new THREE.CylinderGeometry(0.035, 0.035, 0.05, 8), '#ffe600', x, 0.03, z);
-        w.rotation.z = Math.PI / 2;
+  // Hut
+  const hc = hat?.color;
+  switch (hat?.look) {
+    case 'cap':
+      mesh(head, new THREE.SphereGeometry(0.115, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), hc, 0, 0.03, 0).scale.set(0.95, 1, 1);
+      mesh(head, bx(0.16, 0.012, 0.11), hc, 0, 0.035, 0.12);
+      break;
+    case 'beanie':
+      mesh(head, new THREE.SphereGeometry(0.117, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), hc, 0, 0.02, 0).scale.set(0.95, 1.2, 1);
+      mesh(head, cyl(0.113, 0.113, 0.04, 14), '#ffffff', 0, 0.035, 0);
+      mesh(head, sph(0.032), '#ffffff', 0, 0.17, 0);
+      break;
+    case 'tophat':
+      mesh(head, cyl(0.17, 0.17, 0.015, 18), hc, 0, 0.1, 0);
+      mesh(head, cyl(0.1, 0.105, 0.2, 18), hc, 0, 0.205, 0);
+      mesh(head, cyl(0.107, 0.107, 0.035, 18), '#d8282a', 0, 0.125, 0);
+      break;
+    case 'crown':
+      mesh(head, cyl(0.09, 0.09, 0.05, 14, 1, true), hc, 0, 0.13, 0);
+      for (let i = 0; i < 5; i++) {
+        const a = (i / 5) * Math.PI * 2;
+        mesh(head, new THREE.ConeGeometry(0.02, 0.06, 4), hc, Math.sin(a) * 0.085, 0.18, Math.cos(a) * 0.085);
       }
+      mesh(head, sph(0.014, 6, 4), '#ff3b3b', 0, 0.13, 0.09);
+      break;
+    case 'chef':
+      mesh(head, cyl(0.1, 0.105, 0.14, 14), '#ffffff', 0, 0.16, 0);
+      mesh(head, sph(0.12), '#ffffff', 0, 0.26, 0).scale.y = 0.7;
+      break;
+    case 'paper':
+      mesh(head, bx(0.2, 0.06, 0.12), '#ffffff', 0, 0.1, 0);
+      break;
+    case 'headphones': {
+      const band = mesh(head, new THREE.TorusGeometry(0.115, 0.012, 6, 16, Math.PI), hc);
+      band.position.y = 0.01;
+      for (const s of [-1, 1]) mesh(head, bx(0.03, 0.06, 0.06), hc, s * 0.11, 0, 0);
+      break;
     }
   }
+
+  root.userData.rig = { legs, arms, head, body };
+  root.userData.pose = L.pose;
+  animateAvatar(root, 0, 0);
+}
+
+// Laufbewegung: Beine und Arme schwingen gegengleich, Knie und Ellbogen beugen sich
+export function animateAvatar(root, phase, k) {
+  const rig = root.userData.rig;
+  if (!rig) return;
+  const s = Math.sin(phase);
+  rig.legs.forEach(({ hip, knee }, i) => {
+    const d = i ? -s : s;
+    hip.rotation.x = d * 0.55 * k;
+    knee.rotation.x = Math.max(0, -d) * 0.9 * k + 0.02;
+  });
+  if (root.userData.pose === 'counter') {
+    // Verkäufer: Unterarme liegen auf der Theke
+    rig.arms.forEach(({ sh, el }) => { sh.rotation.x = -0.35; el.rotation.x = -1.2; });
+  } else {
+    rig.arms.forEach(({ sh, el }, i) => {
+      const d = i ? s : -s;
+      sh.rotation.x = d * 0.45 * k;
+      el.rotation.x = -0.15 - 0.35 * k;
+    });
+  }
+  rig.body.position.y = Math.abs(Math.cos(phase)) * 0.035 * k;
 }
 
 // ----------------------------------------------------------------------
-//  2D (Canvas). x/y = Mitte der Füße, s = Größe (1 = ca. 180 Pixel hoch)
+//  2D (Canvas). x/y = Mitte der Füße, s = Größe (1 = ca. 210 Pixel hoch)
 // ----------------------------------------------------------------------
-export function drawAvatar(g, x, y, s, outfit) {
+export function drawAvatar(g, x, y, s, outfit, look = PLAYER_LOOK) {
   const top = piece(outfit, 'top');
   const hat = piece(outfit, 'hat');
   const gl = piece(outfit, 'glasses');
   const shoes = piece(outfit, 'shoes');
+  const SKIN = look.skin;
+  const shirt = top ? top.color : look.shirt;
+  const pants = top?.pants || look.pants;
   g.save();
   g.translate(x, y);
   g.scale(s, s);
   const rect = (c, rx, ry, w, h) => { g.fillStyle = c; g.fillRect(rx, ry, w, h); };
   const circle = (c, cx, cy, r) => { g.fillStyle = c; g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.fill(); };
+  const poly = (c, pts) => { g.fillStyle = c; g.beginPath(); pts.forEach(([px, py], i) => (i ? g.lineTo(px, py) : g.moveTo(px, py))); g.closePath(); g.fill(); };
 
-  // Beine + Schuhe
-  const legs = piece(outfit, 'top')?.pants || JEANS;
-  rect(legs, -22, -80, 18, 66);
-  rect(legs, 4, -80, 18, 66);
-  const sc = shoes ? shoes.color : '#3a2a20';
-  rect(sc, -26, -16, 24, 12);
-  rect(sc, 2, -16, 24, 12);
-  if (shoes?.look === 'sneakers') { rect('#ff2bd6', -26, -8, 24, 3); rect('#ff2bd6', 2, -8, 24, 3); }
-  if (shoes?.look === 'loafers') { rect('#ffd23f', -16, -14, 6, 3); rect('#ffd23f', 12, -14, 6, 3); }
-  if (shoes?.look === 'skates') for (const wx of [-22, -8, 6, 20]) circle('#ffe600', wx, -1, 4);
+  // Beine (leicht schmaler nach unten) + Schuhe
+  for (const sx of [-1, 1]) {
+    poly(pants, [[sx * 2, -108], [sx * 19, -108], [sx * 16, -10], [sx * 5, -10]]);
+    const sc = shoes ? shoes.color : look.shoe;
+    poly(sc, [[sx * 3, -11], [sx * 17, -11], [sx * 19 + (sx > 0 ? 6 : -6), -1], [sx * 3, -1]]);
+    if (shoes?.look === 'sneakers') rect('#ff2bd6', sx > 0 ? 3 : -25, -3, 22, 3);
+    if (shoes?.look === 'loafers') rect('#ffd23f', sx > 0 ? 8 : -14, -10, 6, 3);
+    if (shoes?.look === 'skates') for (const wx of [6, 20]) circle('#ffe600', sx * wx, 2, 3.5);
+  }
+  // Becken
+  rect(pants, -19, -118, 38, 14);
 
-  // Oberkörper + Arme
-  const tc = top ? top.color : BASE_TOP;
-  const arm = top?.look === 'tee' ? SKIN : tc;
-  rect(arm, -40, -138, 12, 54);
-  rect(arm, 28, -138, 12, 54);
-  if (top?.look === 'tee') { rect(tc, -40, -140, 12, 16); rect(tc, 28, -140, 12, 16); }
-  circle(SKIN, -34, -82, 7);
-  circle(SKIN, 34, -82, 7);
-  g.fillStyle = tc;
-  g.beginPath(); g.moveTo(-28, -142); g.lineTo(28, -142); g.lineTo(30, -78); g.lineTo(-30, -78); g.fill();
-  if (top?.look === 'tee') { rect('#ffffff', -10, -128, 20, 20); rect(tc, -6, -124, 12, 12); }
-  if (top?.look === 'hoodie') { rect('rgba(0,0,0,0.25)', -18, -146, 36, 10); rect('#ffffff', -6, -136, 2, 20); rect('#ffffff', 4, -136, 2, 20); rect('rgba(0,0,0,0.2)', -16, -104, 32, 14); }
+  // Arme (hinter dem Körper anfangen)
+  const sleeve = top && top.look !== 'tee' ? shirt : SKIN;
+  for (const sx of [-1, 1]) {
+    poly(shirt, [[sx * 20, -172], [sx * 29, -168], [sx * 30, -138], [sx * 22, -138]]);
+    poly(sleeve, [[sx * 22, -138], [sx * 30, -138], [sx * 29, -106], [sx * 23, -106]]);
+    circle(SKIN, sx * 26, -101, 5.5);
+  }
+  // Oberkörper (Schultern breiter als Taille)
+  poly(shirt, [[-23, -174], [23, -174], [18, -116], [-18, -116]]);
+  if (top?.look === 'tee') { rect('#ffffff', -8, -160, 16, 16); rect(shirt, -5, -157, 10, 10); }
+  if (top?.look === 'hoodie') {
+    rect('rgba(0,0,0,0.25)', -14, -178, 28, 7);
+    rect('#ffffff', -5, -170, 2, 16); rect('#ffffff', 3, -170, 2, 16);
+    rect('rgba(0,0,0,0.2)', -12, -136, 24, 11);
+  }
   if (top?.look === 'suit') {
-    g.fillStyle = top.shirt || '#ffffff';
-    g.beginPath(); g.moveTo(-10, -142); g.lineTo(10, -142); g.lineTo(0, -112); g.fill();
-    if (top.bow) { g.fillStyle = top.tie; g.beginPath(); g.moveTo(-10, -144); g.lineTo(-10, -134); g.lineTo(0, -139); g.lineTo(10, -134); g.lineTo(10, -144); g.lineTo(0, -139); g.fill(); }
-    else rect(top.tie, -3, -140, 6, 30);
-    rect('#222', 4, -100, 4, 4); rect('#222', 4, -90, 4, 4);
+    poly(top.shirt || '#ffffff', [[-8, -174], [8, -174], [0, -148]]);
+    if (top.bow) poly(top.tie, [[-8, -176], [-8, -168], [0, -172], [8, -168], [8, -176], [0, -172]]);
+    else rect(top.tie, -2, -172, 4, 22);
+    rect('#222', 3, -138, 3, 3); rect('#222', 3, -129, 3, 3);
   }
-  if (top?.look === 'jacket') { rect('#7a5a00', -2, -142, 4, 64); rect('#fff1a8', -24, -140, 10, 14); rect('#fff1a8', 14, -140, 10, 14); }
+  if (top?.look === 'jacket') { rect('#7a5a00', -1, -174, 2, 58); rect('#fff1a8', -18, -174, 8, 11); rect('#fff1a8', 10, -174, 8, 11); }
 
-  // Kopf
-  circle(SKIN, 0, -164, 22);
-  rect('#111', -10, -168, 5, 6);
-  rect('#111', 5, -168, 5, 6);
-  rect('#b04040', -6, -153, 12, 3);
-  if (gl?.look === 'monocle') {
-    g.strokeStyle = gl.color; g.lineWidth = 2.5;
-    g.beginPath(); g.arc(9, -166, 7, 0, Math.PI * 2); g.stroke();
-    g.beginPath(); g.moveTo(15, -162); g.lineTo(18, -140); g.stroke();
-  } else if (gl) {
-    const [l, r] = gl.look === '3d' ? ['#ff3b3b', '#00b8ff'] : ['#111111', '#111111'];
-    rect(gl.look === '3d' ? '#ffffff' : '#222', -18, -171, 36, 3);
-    rect(l, -16, -171, 13, 9);
-    rect(r, 3, -171, 13, 9);
+  // Hals + Kopf (oval, nicht riesig)
+  rect(SKIN, -5, -184, 10, 12);
+  circle(SKIN, -12, -195, 3.5);
+  circle(SKIN, 12, -195, 3.5);
+  g.fillStyle = SKIN;
+  g.beginPath(); g.ellipse(0, -196, 11.5, 14, 0, 0, Math.PI * 2); g.fill();
+  // Haare
+  if (look.hair !== 'bald') {
+    g.fillStyle = look.hairColor;
+    g.beginPath(); g.ellipse(0, -202, 12.5, 10, 0, Math.PI, 0); g.fill();
+    rect(look.hairColor, -12.5, -203, 3, 8);
+    rect(look.hairColor, 9.5, -203, 3, 8);
+    if (look.hair === 'long') { rect(look.hairColor, -13, -200, 4, 26); rect(look.hairColor, 9, -200, 4, 26); }
   }
+  // Gesicht
+  rect('#1c1410', -6, -197, 3, 3);
+  rect('#1c1410', 3, -197, 3, 3);
+  rect(look.hairColor, -7, -201, 5, 1.5);
+  rect(look.hairColor, 2, -201, 5, 1.5);
+  rect(shade(SKIN, 0.6), -3, -188, 6, 1.5);
+  // Brille
+  if (gl?.look === 'monocle') {
+    g.strokeStyle = gl.color; g.lineWidth = 1.5;
+    g.beginPath(); g.arc(4.5, -195.5, 4, 0, Math.PI * 2); g.stroke();
+    g.beginPath(); g.moveTo(8, -193); g.lineTo(10, -178); g.stroke();
+  } else if (gl) {
+    const [l, r] = gl.look === '3d' ? ['#ff3b3b', '#00b8ff'] : [gl.color || '#111', gl.color || '#111'];
+    rect(gl.look === '3d' ? '#ffffff' : '#222', -11, -199, 22, 1.5);
+    rect(l, -10, -199, 8, 5);
+    rect(r, 2, -199, 8, 5);
+  }
+  // Hut
+  const hc = hat?.color;
   if (hat?.look === 'cap') {
-    g.fillStyle = hat.color; g.beginPath(); g.arc(0, -172, 23, Math.PI, 0); g.fill();
-    rect(hat.color, 0, -175, 34, 5);
+    g.fillStyle = hc; g.beginPath(); g.ellipse(0, -204, 12.5, 9, 0, Math.PI, 0); g.fill();
+    rect(hc, 0, -206, 20, 3.5);
   } else if (hat?.look === 'beanie') {
-    g.fillStyle = hat.color; g.beginPath(); g.arc(0, -170, 24, Math.PI, 0); g.fill();
-    rect('#ffffff', -24, -176, 48, 8);
-    circle('#ffffff', 0, -197, 6);
+    g.fillStyle = hc; g.beginPath(); g.ellipse(0, -203, 13, 13, 0, Math.PI, 0); g.fill();
+    rect('#ffffff', -13, -207, 26, 5);
+    circle('#ffffff', 0, -218, 4);
   } else if (hat?.look === 'tophat') {
-    rect(hat.color, -30, -184, 60, 6);
-    rect(hat.color, -18, -226, 36, 44);
-    rect('#d8282a', -18, -192, 36, 7);
+    rect(hc, -19, -212, 38, 3);
+    rect(hc, -11, -236, 22, 25);
+    rect('#d8282a', -11, -216, 22, 4);
   } else if (hat?.look === 'crown') {
-    g.fillStyle = hat.color;
-    g.beginPath();
-    g.moveTo(-20, -182); g.lineTo(-20, -204); g.lineTo(-10, -192); g.lineTo(0, -208); g.lineTo(10, -192); g.lineTo(20, -204); g.lineTo(20, -182);
-    g.fill();
-    circle('#ff3b3b', 0, -190, 3);
+    poly(hc, [[-11, -208], [-11, -222], [-5, -214], [0, -225], [5, -214], [11, -222], [11, -208]]);
+    circle('#ff3b3b', 0, -213, 2);
   }
   g.restore();
 }

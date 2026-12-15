@@ -121,6 +121,7 @@ export function buildWorld(scene, renderer) {
     { x: -6.5, z: 0.4 }, { x: HALL.w / 2 - 0.8, z: -HALL.d / 2 + 0.8 },
   ]);
   const beacon = createBeacon(scene);
+  const home = buildApartment(scene, solid, town.home);
 
   // Dinge, mit denen man etwas machen kann (Position, Vorderseite, Text, Farbe)
   const R = -HALL.w / 2;
@@ -138,6 +139,7 @@ export function buildWorld(scene, renderer) {
     { id: 'photo', x: BOOTH.x + 0.7, z: BOOTH.z, nx: 1, nz: 0, label: 'Foto machen', color: '#ff2bd6' },
     { id: 'sofa', x: -HALL.w / 2 + 1.45, z: FRONT - 12, nx: 1, nz: 0, label: 'Unter den Kissen suchen', color: '#7c4dff', reach: 2 },
     ...town.spots,
+    ...home.spots,
   ];
 
   // Effekte, die main.js auslöst
@@ -162,6 +164,11 @@ export function buildWorld(scene, renderer) {
       booth.photoMat.map = tex;
       booth.photoMat.needsUpdate = true;
     },
+    // Wohnung: Tür auf/zu, Preise im Regal zeigen, Münzen nachwachsen lassen (Ausschlafen)
+    openHome(open) { home.setOpen(open); },
+    shelf(prizes) { home.shelf(prizes); },
+    respawnCoins() { coins.respawnAll(); },
+    coinsVisible: () => coins.visible(),
     // Lieferziel anzeigen (x, z) oder ausblenden (null)
     beacon(p) { if (p) beacon.show(p.x, p.z); else beacon.hide(); },
     // Blickpunkt für das Foto: aus dem Automaten heraus in die Halle
@@ -219,7 +226,12 @@ export function buildWorld(scene, renderer) {
     return coins.update(t, dt, state.player, state.coinReach);
   }
 
-  return { colliders, pulse, spots, update, fame, insideHall, fx, targets: town.targets, mannequins: town.mannequins };
+  // Karte: Halle + Gebäude der Stadt
+  const map = {
+    buildings: [{ name: 'NEON ALLEY', x: 0, z: 0, w: HALL.w + 2 * HALL.wall, d: HALL.d + 2 * HALL.wall, color: '#ff2bd6' }, ...town.buildings],
+    streetZ: STREET_Z,
+  };
+  return { colliders, pulse, spots, update, fame, insideHall, fx, map, targets: town.targets, mannequins: town.mannequins, homeDoor: home.door };
 }
 
 const xz = (p) => ({ x: p.x, z: p.z });
@@ -1506,6 +1518,133 @@ function buildArcadeVibe(scene) {
       insert.material.opacity = Math.floor(t * 1.5) % 2 ? 1 : 0.25;
       press.material.opacity = Math.floor(t * 1.2 + 0.5) % 2 ? 1 : 0.35;
       press2.material.opacity = 1;
+    },
+  };
+}
+
+// ======================================================================
+//  Deine Wohnung in HOUSE 7: Kleiderschrank, Regal mit gewonnenen Preisen, Bett, Sofa, Fernseher
+//  (das Haus selbst baut town.js – hier kommt nur die Einrichtung)
+// ======================================================================
+function buildApartment(scene, solid, house) {
+  const { x: cx, z: cz, w, d } = house;
+  const L = cx - w / 2 + 0.2, R = cx + w / 2 - 0.2, B = cz - d / 2 + 0.2, F = cz + d / 2 - 0.2;
+  const CEIL = 3.2;
+  // Boden (Holz) + Decke
+  const wood = canvasTex(128, 128, (g, W, H) => {
+    for (let i = 0; i < 8; i++) {
+      g.fillStyle = i % 2 ? '#8a5a34' : '#7a4e2c';
+      g.fillRect(0, i * 16, W, 16);
+      g.fillStyle = 'rgba(0,0,0,0.2)';
+      g.fillRect((i * 37) % W, i * 16, 2, 16);
+    }
+  });
+  wood.wrapS = wood.wrapT = THREE.RepeatWrapping;
+  wood.repeat.set(3, 3);
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(w - 0.4, d - 0.4), new THREE.MeshBasicMaterial({ map: wood }));
+  floor.rotation.x = -Math.PI / 2;
+  floor.position.set(cx, 0.012, cz);
+  scene.add(floor);
+  const ceil = new THREE.Mesh(new THREE.PlaneGeometry(w - 0.4, d - 0.4), basic(0xcfc2ad));
+  ceil.rotation.x = Math.PI / 2;
+  ceil.position.set(cx, CEIL, cz);
+  scene.add(ceil);
+  box(scene, [0.8, 0.05, 0.8], basic(0xfff3d6), [cx, CEIL - 0.03, cz]);
+  const light = new THREE.PointLight(0xffd9a0, 10, 9, 2);
+  light.position.set(cx, CEIL - 0.4, cz);
+  scene.add(light);
+  // Teppich
+  const rug = new THREE.Mesh(new THREE.CircleGeometry(1.4, 28), basic(0x7c4dff));
+  rug.rotation.x = -Math.PI / 2;
+  rug.position.set(cx, 0.02, cz + 0.6);
+  scene.add(rug);
+
+  // Kleiderschrank (linke Wand)
+  const ward = group(scene, L + 0.35, cz - 0.4);
+  box(ward, [0.7, 2.3, 1.6], basic(0x5a3a22), [0, 1.15, 0]);
+  box(ward, [0.02, 2.1, 0.02], basic(0x2a1a10), [0.36, 1.15, 0]);
+  for (const s of [-1, 1]) box(ward, [0.04, 0.25, 0.04], basic(0xffd23f), [0.37, 1.2, s * 0.12]);
+  plane(scene, neonSignTex('WARDROBE', '#ff4fa3', 1024, 256, 100), 1.4, 0.35, [L + 0.03, 2.65, cz - 0.4], Math.PI / 2);
+  solid(ward);
+
+  // Regal mit deinen Preisen (Rückwand)
+  const shelfG = group(scene, cx, B + 0.25);
+  for (const y of [0.9, 1.7]) box(shelfG, [4.2, 0.06, 0.4], basic(0x6b4422), [0, y, 0]);
+  for (const x of [-2.1, 2.1]) box(shelfG, [0.06, 1.9, 0.4], basic(0x6b4422), [x, 0.95, 0]);
+  plane(scene, neonSignTex('MY PRIZES', '#39ff14', 1024, 256, 100), 2.2, 0.55, [cx, 2.4, B + 0.03]);
+  solid(shelfG);
+  const shelfItems = new THREE.Group();
+  scene.add(shelfItems);
+  const KIND = { 'SUPER TEDDY': [teddy, 0xff9ec7], 'ROBOT': [robot, 0x00e5ff], 'BOUNCY BALL': [bouncy, 0xff2bd6], 'ROCKET': [rocket, 0xff3b3b], 'CANDY': [bouncy, 0xffe600] };
+
+  // Bett (rechte Wand hinten)
+  const bed = group(scene, R - 0.8, B + 1.4);
+  box(bed, [1.5, 0.45, 2.3], basic(0x5a3a22), [0, 0.225, 0]);
+  box(bed, [1.4, 0.18, 2.2], basic(0xf4efe6), [0, 0.54, 0]);
+  box(bed, [1.42, 0.2, 1.4], basic(0x2b8cff), [0, 0.6, 0.35]);
+  box(bed, [0.9, 0.14, 0.45], basic(0xffffff), [0, 0.7, -0.8]);
+  box(bed, [1.5, 0.9, 0.08], basic(0x5a3a22), [0, 0.6, -1.15]);
+  solid(bed);
+
+  // Sofa + Fernseher
+  const sofa = group(scene, cx - 0.9, cz + 1.4, Math.PI / 2);   // schaut zum Fernseher
+  box(sofa, [2.0, 0.45, 0.8], basic(0xc41f6a), [0, 0.3, 0]);
+  box(sofa, [2.0, 0.55, 0.2], basic(0xa0185a), [0, 0.7, -0.35]);
+  for (const s of [-1, 1]) box(sofa, [0.2, 0.6, 0.8], basic(0xa0185a), [s * 1.0, 0.4, 0]);
+  solid(sofa);
+  const tvTex = canvasTex(512, 288, (g, W, H) => {
+    g.fillStyle = '#05020a'; g.fillRect(0, 0, W, H);
+    g.textAlign = 'center';
+    neonText(g, 'NEON', W / 2, 120, 60, '#ff2bd6', 20);
+    neonText(g, 'ALLEY TV', W / 2, 200, 44, '#00e5ff', 16);
+  });
+  const tvStand = group(scene, R - 0.3, cz + 1.4);
+  box(tvStand, [0.5, 0.5, 1.4], basic(0x3a2a20), [0, 0.25, 0]);
+  box(tvStand, [0.08, 0.75, 1.3], basic(0x111111), [0, 0.95, 0]);
+  solid(tvStand);
+  plane(scene, tvTex, 1.2, 0.68, [R - 0.35, 0.95, cz + 1.4], -Math.PI / 2);
+  // Pflanze + Schild über der Tür
+  pottedPlant(scene, solid, L + 0.4, F - 0.4, 1);
+  plane(scene, neonSignTex('HOME SWEET HOME', '#ffd27a', 1024, 256, 70), 2.4, 0.6, [cx, 2.85, F - 0.02], Math.PI);
+
+  const door = house.homeDoor;
+  return {
+    door,
+    spots: [
+      { id: 'wardrobe', x: L + 0.75, z: cz - 0.4, nx: 1, nz: 0, label: 'Kleiderschrank öffnen', color: '#ff4fa3', reach: 2.2 },
+      { id: 'shelf', x: cx, z: B + 0.5, nx: 0, nz: 1, label: 'Preise ansehen', color: '#39ff14', reach: 2.4 },
+      { id: 'bed', x: R - 1.6, z: B + 1.4, nx: -1, nz: 0, label: 'Ausschlafen', color: '#2b8cff', reach: 2.2 },
+      { id: 'tv', x: R - 0.4, z: cz + 1.4, nx: -1, nz: 0, label: 'Fernsehen', color: '#00e5ff', reach: 2.6 },
+    ],
+    setOpen(open) {
+      door.mesh.visible = !open;
+      door.locked = !open;
+    },
+    // Preise ins Regal stellen: jeder Preis bekommt einen Platz, die Anzahl steht darunter
+    shelf(prizes) {
+      while (shelfItems.children.length) shelfItems.remove(shelfItems.children[0]);
+      const names = Object.keys(KIND);
+      names.forEach((name, i) => {
+        const n = prizes[name] || 0;
+        const row = i < 3 ? 0 : 1;
+        const col = row ? i - 3 : i;
+        const x = cx + (row ? (col - 0.5) * 1.6 : (col - 1) * 1.35);
+        const y = row ? 0.93 : 1.73;
+        if (n > 0) {
+          const [make, color] = KIND[name];
+          const m = make(color);
+          m.scale.setScalar(name === 'SUPER TEDDY' ? 1.3 : 1.1);
+          m.position.set(x, y, B + 0.3);
+          shelfItems.add(m);
+        }
+        const label = plane(shelfItems, canvasTex(256, 64, (g, W, H) => {
+          g.fillStyle = n ? '#120a24' : '#2a2a33'; g.fillRect(0, 0, W, H);
+          g.font = `20px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle';
+          g.fillStyle = n ? '#39ff14' : '#666';
+          g.fillText(n ? `${name.split(' ').pop()} x${n}` : '???', W / 2, H / 2);
+        }), 0.7, 0.17, [x, y - 0.1, B + 0.48]);
+        label.renderOrder = 1;
+      });
     },
   };
 }

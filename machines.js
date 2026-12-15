@@ -27,4 +27,5 @@ export const MACHINES = [
 export const PROP_GAMES = {
   claw:   { id: 'claw',   title: 'CLAW',       color: '#ff2bd6', unit: ' PRIZES', cost: 2, load: () => import('./games/claw.js') },
   hockey: { id: 'hockey', title: 'AIR HOCKEY', color: '#00e5ff', unit: ' WINS',   cost: 2, load: () => import('./games/airhockey.js') },
+  bowling: { id: 'bowling', title: 'BOWLING', color: '#ff3b3b', unit: ' PTS',   cost: 2, load: () => import('./games/bowling.js') },
 };

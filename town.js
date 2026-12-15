@@ -10,7 +10,7 @@ import * as THREE from 'three';
 import { NEON, basic, box, cyl, ball, group, canvasTex, neonText, neonSignTex, plane, buildCar } from './build.js';
 import { SHOPS } from './shops.js';
 import { glowSprite } from './money.js';
-import { buildAvatar } from './avatar.js';
+import { buildAvatar, dressAvatar } from './avatar.js';
 
 const shade = (hex, f) => new THREE.Color(hex).multiplyScalar(f);
 const NIGHT = 'rgba(6,6,28,0.74)';     // dunkler Schleier über Hauswänden
@@ -198,36 +198,26 @@ function shelfTex(kind) {
   });
 }
 
-// Verkäufer hinter der Theke
+// Verkäufer hinter der Theke – ein richtiger Mensch (avatar.js), jeder sieht anders aus
+const KEEPER_LOOKS = [
+  { skin: '#f1c27d', hair: 'short', hairColor: '#2a1a10' },
+  { skin: '#8d5a3b', hair: 'bun', hairColor: '#1a1210' },
+  { skin: '#e0ac80', hair: 'long', hairColor: '#c9862f' },
+  { skin: '#c68642', hair: 'short', hairColor: '#111111' },
+  { skin: '#ffdbac', hair: 'long', hairColor: '#7a3b1a' },
+  { skin: '#5c3a24', hair: 'bald', hairColor: '#111111' },
+];
+let keeperNo = 0;
 function shopkeeper(parent, cfg, z) {
-  const g = new THREE.Group();
-  g.position.set(0, 0, z);
-  parent.add(g);
-  const skin = basic(0xf1c27d);
-  cyl(g, 0.26, 0.3, 1.0, basic(cfg.shirt), [0, 1.0, 0], 12);
-  ball(g, 0.21, skin, [0, 1.72, 0]);
-  for (const x of [-0.07, 0.07]) box(g, [0.04, 0.05, 0.02], basic(0x111111), [x, 1.76, 0.2]);
-  box(g, [0.1, 0.025, 0.02], basic(0xb04040), [0, 1.64, 0.2]);      // Lächeln
-  for (const x of [-0.32, 0.32]) {                                  // Arme auf der Theke
-    const a = cyl(g, 0.07, 0.07, 0.6, basic(cfg.shirt), [x, 1.15, 0.2], 8);
-    a.rotation.x = 0.9;
-  }
-  const white = basic(0xffffff);
-  switch (cfg.hat) {
-    case 'chef': cyl(g, 0.2, 0.17, 0.32, white, [0, 2.02, 0], 12); ball(g, 0.2, white, [0, 2.2, 0]); break;
-    case 'cap': cyl(g, 0.21, 0.22, 0.12, basic(cfg.shirt === '#ffffff' ? 0xd8282a : cfg.shirt), [0, 1.88, 0], 12); box(g, [0.3, 0.03, 0.2], basic(0x222222), [0, 1.84, 0.22]); break;
-    case 'tophat': cyl(g, 0.3, 0.3, 0.03, basic(0x16161c), [0, 1.9, 0], 14); cyl(g, 0.17, 0.18, 0.34, basic(0x16161c), [0, 2.08, 0], 14); cyl(g, 0.182, 0.182, 0.06, basic(0xd8282a), [0, 1.95, 0], 14); break;
-    case 'beanie': ball(g, 0.215, basic(0xff4fa3), [0, 1.8, 0]); cyl(g, 0.22, 0.22, 0.07, white, [0, 1.82, 0], 12); ball(g, 0.06, white, [0, 2.04, 0]); break;
-    case 'paper': box(g, [0.36, 0.14, 0.2], white, [0, 1.9, 0]); break;
-    case 'glasses': for (const x of [-0.08, 0.08]) box(g, [0.11, 0.08, 0.02], basic(0x111111), [x, 1.76, 0.21]); break;
-    case 'headphones': {
-      const t = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.03, 6, 16, Math.PI), basic(0x7c4dff));
-      t.position.y = 1.74; g.add(t);
-      for (const x of [-0.22, 0.22]) box(g, [0.06, 0.12, 0.12], basic(0x7c4dff), [x, 1.72, 0]);
-      break;
-    }
-  }
-  return g;
+  const look = { ...KEEPER_LOOKS[keeperNo++ % KEEPER_LOOKS.length], shirt: cfg.shirt, pants: '#26262e', pose: 'counter' };
+  const person = buildAvatar(look);
+  const outfit = {};
+  if (cfg.hat === 'glasses') outfit.glasses = { look: 'shades', color: '#222222' };
+  else if (cfg.hat) outfit.hat = { look: cfg.hat, color: cfg.hat === 'cap' ? (cfg.shirt === '#ffffff' ? '#d8282a' : cfg.shirt) : cfg.hat === 'beanie' ? '#ff4fa3' : cfg.hat === 'headphones' ? '#7c4dff' : '#16161c' };
+  dressAvatar(person, outfit);
+  person.position.set(0, 0, z);
+  parent.add(person);
+  return person;
 }
 
 // ----------------------------------------------------------------------
@@ -315,7 +305,7 @@ function buildShop(scene, solid, shop, x, front) {
   // Kasse
   box(g, [0.4, 0.25, 0.3], basic(0x2a2a33), [cw / 2 - 0.5, 1.24, cz]);
   box(g, [0.3, 0.12, 0.02], basic(0x39ff14), [cw / 2 - 0.5, 1.3, cz + 0.16]);
-  shopkeeper(g, shop.keeper, -D / 2 + 1.3);
+  shopkeeper(g, shop.keeper, -D / 2 + 1.65);
   // Speisekarte
   plane(g, menuTex(shop), 3.0, 1.875, [0, 2.35, -D / 2 + t + 0.01]);
   // Ess-Ecke in Läden mit Essen
@@ -417,12 +407,12 @@ function buildBowling(scene, solid, x, front) {
 }
 
 // kleines Wohnhaus (Lieferziel), Vorderseite nach +z
-function buildHouse(scene, solid, x, z, color, number) {
+// Wohnhaus. open = true: innen hohl mit Tür (deine Wohnung – die Einrichtung baut world.js)
+const HOME_DOOR = { w: 1.4, h: 2.4 };
+function buildHouse(scene, solid, x, z, color, number, open = false) {
   const g = group(scene, x, z);
-  const w = 7, h = 5, d = 7;
+  const w = 7, h = 5, d = 7, t = 0.2;
   const side = basic(shade(color, 0.3));
-  const body = box(g, [w, h, d], side, [0, h / 2, 0]);
-  solid(body);
   const front = canvasTex(7 * 40, 5 * 40, (c, W, H) => {
     c.fillStyle = color; c.fillRect(0, 0, W, H);
     c.fillStyle = NIGHT; c.fillRect(0, 0, W, H);
@@ -430,21 +420,48 @@ function buildHouse(scene, solid, x, z, color, number) {
       c.fillStyle = '#ffd27a'; c.fillRect(wx, 50, 60, 60);
       c.fillStyle = '#5a3a20'; c.fillRect(wx + 28, 50, 4, 60); c.fillRect(wx, 78, 60, 4);
     }
-    c.fillStyle = '#5a3a20'; c.fillRect(W / 2 - 25, H - 90, 50, 90);
-    c.fillStyle = '#ffd23f'; c.beginPath(); c.arc(W / 2 + 15, H - 45, 4, 0, Math.PI * 2); c.fill();
+    const dw = HOME_DOOR.w * 40, dh = HOME_DOOR.h * 40;
+    c.fillStyle = '#5a3a20'; c.fillRect(W / 2 - dw / 2 - 6, H - dh - 6, dw + 12, dh + 6);
+    if (open) c.clearRect(W / 2 - dw / 2, H - dh, dw, dh);          // Loch für die Tür
+    else { c.fillStyle = '#ffd23f'; c.beginPath(); c.arc(W / 2 + 15, H - 45, 4, 0, Math.PI * 2); c.fill(); }
   });
+  let door = null;
+  if (!open) {
+    solid(box(g, [w, h, d], side, [0, h / 2, 0]));
+  } else {
+    // hohle Wände, innen helle Tapete
+    const wallIn = basic(0xd9c9b0);
+    const wall = (size, pos, innerFace) => {
+      const mats = Array(6).fill(side);
+      mats[innerFace] = wallIn;
+      const m = new THREE.Mesh(new THREE.BoxGeometry(...size), mats);
+      m.position.set(...pos);
+      g.add(m);
+      solid(m);
+    };
+    wall([w, h, t], [0, h / 2, -d / 2 + t / 2], 4);
+    wall([t, h, d], [-w / 2 + t / 2, h / 2, 0], 0);
+    wall([t, h, d], [w / 2 - t / 2, h / 2, 0], 1);
+    const sw = (w - HOME_DOOR.w) / 2;
+    for (const s of [-1, 1]) wall([sw, h, t], [s * (HOME_DOOR.w / 2 + sw / 2), h / 2, d / 2 - t / 2], 5);
+    box(g, [HOME_DOOR.w, h - HOME_DOOR.h, t], side, [0, HOME_DOOR.h + (h - HOME_DOOR.h) / 2, d / 2 - t / 2]);
+    box(g, [w, 0.2, d], side, [0, h - 0.1, 0]);                                 // Dach-Boden
+    // Haustür (geht auf, wenn man die Wohnung gekauft hat)
+    const doorMesh = box(g, [HOME_DOOR.w, HOME_DOOR.h, 0.08], basic(0x6b4422), [0, HOME_DOOR.h / 2, d / 2 - 0.1]);
+    box(doorMesh, [0.08, 0.08, 0.06], basic(0xffd23f), [0.5, 0, 0.06]);
+    doorMesh.updateWorldMatrix(true, true);
+    door = { mesh: doorMesh, box: new THREE.Box3().setFromObject(doorMesh) };
+  }
   plane(g, front, w, h, [0, h / 2, d / 2 + 0.02]);
-  // Dach
   const roof = new THREE.Mesh(new THREE.ConeGeometry(5.4, 2.6, 4), basic(0x3a1e1e));
   roof.rotation.y = Math.PI / 4;
   roof.position.y = h + 1.3;
   g.add(roof);
-  // Hausnummer leuchtet
-  plane(g, neonSignTex(String(number), '#ffe600', 256, 128, 80), 0.8, 0.4, [1.2, 2.6, d / 2 + 0.05]);
-  const lamp = glowSprite(0xffd27a, 1.6, 0.8);
-  lamp.position.set(-0.9, 2.5, d / 2 + 0.2);
-  g.add(lamp);
-  return { door: { x, z: z + d / 2 + 1.0 } };
+  plane(g, neonSignTex(String(number), '#ffe600', 256, 128, 80), 0.8, 0.4, [1.2, 2.75, d / 2 + 0.05]);
+  const lampS = glowSprite(0xffd27a, 1.6, 0.8);
+  lampS.position.set(-1.2, 2.6, d / 2 + 0.2);
+  g.add(lampS);
+  return { door: { x, z: z + d / 2 + 1.0 }, x, z, w, d, h, homeDoor: door };
 }
 
 function lamp(scene, solid, x, z, armDir) {
@@ -518,6 +535,7 @@ export function buildTown(scene, solid, { FACADE, STREET_Z, HALL_HALF }) {
   const targets = [];        // Lieferziele für den Pizza-Job: { name, x, z }
   const coinSpots = [];      // hier liegen Münzen
   const mannequins = [];     // Puppen in THREADS + SUITS (tragen dein Outfit)
+  const buildings = [];      // für die Karte
   const farWalk = STREET_Z + 4.5;
   const shopFront = STREET_Z + 5.6;
 
@@ -535,6 +553,7 @@ export function buildTown(scene, solid, { FACADE, STREET_Z, HALL_HALF }) {
     targets.push({ name: shop.name, ...info.door });
     if (SHOPS.indexOf(shop) % 3 === 0) coinSpots.push(info.inside[0]);   // in jedem 3. Laden liegt eine Münze
     if (info.mannequin) mannequins.push(info.mannequin);
+    buildings.push({ name: shop.name, x: cx, z: shopFront + SHOP_DEPTH / 2, w: shop.w, d: SHOP_DEPTH, color: shop.sign });
   }
 
   // --- Nachbarn ---
@@ -542,9 +561,18 @@ export function buildTown(scene, solid, { FACADE, STREET_Z, HALL_HALF }) {
   targets.push({ name: 'BOWLING', ...bowl.door });
   buildParking(scene, solid, HALL_HALF + 2.5, FACADE);
   targets.push({ name: 'PARKING LOT', x: HALL_HALF + 15, z: FACADE + 3 });
-  const h7 = buildHouse(scene, solid, -54, FACADE - 2, '#c98b6b', 7);
+  const h7 = buildHouse(scene, solid, -54, FACADE - 2, '#c98b6b', 7, true);     // deine Wohnung
   const h12 = buildHouse(scene, solid, 54, FACADE - 2, '#7b9ec9', 12);
   targets.push({ name: 'HOUSE 7', ...h7.door }, { name: 'HOUSE 12', ...h12.door });
+  spots.push({ id: 'home', x: h7.x, z: h7.z + h7.d / 2 + 0.2, nx: 0, nz: 1, label: 'Wohnung in HOUSE 7', color: '#ffd27a', reach: 2.4 });
+  spots.push({ id: 'bowling', x: bowl.door.x, z: bowl.door.z - 1.0, nx: 0, nz: 1, label: 'BOWLING spielen', color: '#ff3b3b', reach: 3 });
+  // für die Karte (Taste M): Gebäude als Rechtecke
+  buildings.push(
+    { name: 'BOWLING', x: bowl.door.x, z: bowl.door.z - 1.2 - 8, w: 13, d: 16, color: '#ff3b3b' },
+    { name: 'PARKING', x: HALL_HALF + 2.5 + 9.5, z: FACADE - 5, w: 19, d: 20, color: '#555566', flat: true },
+    { name: 'HOME', x: h7.x, z: h7.z, w: 7, d: 7, color: '#ffd27a' },
+    { name: '12', x: h12.x, z: h12.z, w: 7, d: 7, color: '#7b9ec9' },
+  );
   targets.push({ name: 'ARCADE', x: 0, z: FACADE + 1.6 });
 
   // --- Zebrastreifen von der Arcade-Tür zum Diner ---
@@ -587,7 +615,7 @@ export function buildTown(scene, solid, { FACADE, STREET_Z, HALL_HALF }) {
     [-19.9, FACADE + 2.5], [HALL_HALF + 14, FACADE - 9, 5], [-54, FACADE + 4], [47, farWalk, 5],
   ]) coinSpots.push({ x: cx, z: cz, value: v || 1 });
 
-  return { spots, targets, coinSpots, mannequins };
+  return { spots, targets, coinSpots, mannequins, buildings, home: h7 };
 }
 
 // Parkplatz rechts neben der Arcade mit ein paar Autos

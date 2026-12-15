@@ -495,3 +495,37 @@ body.touch #prompt {
   left: calc(124px + env(safe-area-inset-left));
 }
 #wardrobe-btn.shift { left: calc(68px + env(safe-area-inset-left)); }
+
+/* ---------- Karte (map.js) ---------- */
+#map {
+  position: fixed;
+  inset: 0;
+  z-index: 8;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+#map.hidden { display: none; }
+#map canvas {
+  width: min(92vw, 150vh);
+  height: auto;
+  border: 3px solid #00e5ff;
+  border-radius: 12px;
+  box-shadow: 0 0 30px rgba(0, 229, 255, 0.35);
+}
+#map p { margin: 8px 0 0; font-family: 'Press Start 2P', monospace; font-size: 10px; color: #00e5ff; }
+body.touch #map { pointer-events: auto; }
+#map-btn {
+  position: fixed;
+  z-index: 6;
+  width: 46px;
+  height: 46px;
+  padding: 0;
+  font-size: 20px;
+  background: rgba(7, 4, 15, 0.7);
+  border: 2px solid #00e5ff;
+  bottom: calc(16px + env(safe-area-inset-bottom));
+  right: calc(16px + env(safe-area-inset-right));
+}

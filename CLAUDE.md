@@ -2,7 +2,7 @@
 
 ## Worum geht's
 Eine spaßige, begehbare 3D-Website: **NEON ALLEY** – eine Neon-Arcade-Halle mit kleiner Stadt im Browser (früher „the ARCADE.“).
-Man läuft mit WASD herum, schaut mit der Maus, und an jedem Automaten startet man mit **E** ein kleines Minispiel.
+Man läuft in **Third Person** (Kamera hinter der eigenen Figur) mit WASD herum, schaut mit der Maus, und an jedem Automaten startet man mit **E** ein kleines Minispiel.
 Vorbild für Stil und Gefühl war „the MUSEUM of flomado.“ (https://flomado--museum.pages.dev): simpler Inhalt, starke Verpackung.
 
 ## Über den Nutzer
@@ -38,13 +38,14 @@ Dann im Browser `http://localhost:3000` bzw. `http://localhost:8000` öffnen.
 | `world.js` | Die Halle: Gebäude, Einrichtung, Tanzfläche + Discokugel, Jukebox, Flipper, Basketball, Fotoautomat, Pflanzen, Ruhmeshalle, Licht, Stellplätze (`MACHINE_SPOTS`), interaktive Stellen (`spots`), Effekte für main.js (`fx`), Preisliste (`PRIZES`) |
 | `town.js` | Die Stadt draußen bei Nacht: begehbare Läden gegenüber (Theke, Verkäufer, Regale, Speisekarte), Bowling, Parkplatz, 2 Wohnhäuser, Laternen, Bäume, Bänke, Zebrastreifen, Lieferziele (`targets`), Münz-Plätze |
 | `shops.js` | Welche Läden es gibt und was man dort kaufen kann (Preis + Wirkung), `isOnce` = für immer behalten |
-| `avatar.js` | Deine Figur mit Klamotten: 3D-Puppe im THREADS-Laden + flache Figur für ARCADE PASS und Laden-Menü |
+| `avatar.js` | Figuren mit echten Proportionen (Gelenke für Arme/Beine/Kopf): `buildAvatar(look)`, `dressAvatar(figur, outfit)`, `animateAvatar(figur, phase, stärke)` = Laufen, `drawAvatar(...)` = flache Figur für ARCADE PASS und Laden-Menü. Benutzt für dich selbst, Verkäufer und Schaufensterpuppen |
+| `map.js` | Karte (Taste M / 🗺-Knopf): Halle, Läden, Münzen, Pizza-Ziel, Pfeil = du |
 | `admin.js` | Admin-Menü (Strg+Shift+A, `#admin` in der Adresse, Handy: 5× aufs Logo tippen) mit PIN |
 | `money.js` | Münzen zum Aufsammeln (wachsen nach), Leuchtstrahl fürs Pizza-Ausliefern, Glüh-Effekt |
 | `build.js` | Kleine Bau-Helfer (Kasten, Zylinder, Leuchtschrift, Bild, Auto), benutzt von world.js und town.js |
 | `music.js` | Chiptune-Jukebox: Songs werden live per Web Audio erzeugt (3 Songs gesperrt – Schallplatten im VINYL-Laden) |
 | `machines.js` | Liste aller Automaten (Titel, Farbe, welches Spiel) + `PROP_GAMES` (Greifautomat, Air-Hockey) |
-| `games/*.js` | Die Minispiele, eins pro Datei |
+| `games/*.js` | Die Minispiele, eins pro Datei (`bowling.js` = Bowling-Bahn draußen) |
 
 ## Neues Minispiel hinzufügen
 1. Neue Datei `games/<name>.js` mit genau dieser Form:
@@ -78,6 +79,16 @@ Dann im Browser `http://localhost:3000` bzw. `http://localhost:8000` öffnen.
 - Ladenzeile: DINER steht immer genau gegenüber der Hallentür, die anderen links/rechts davon (Reihenfolge = shops.js).
 - Läden: an der Theke E → Speisekarte (`games/shop.js`, scrollt bei mehr als 5 Artikeln). Wirkungen: Kaffee/Milchshake = schneller laufen, Glücks-Donut = doppelte Tickets, Regenbogen-Eis = Mini-Party, Party-Pizza = Tickets, Schallplatten = neue Jukebox-Songs, Comics/Spielzeug = Sammlung (`arcade-items`, steht in der HALL OF FAME).
 
+## Third Person (main.js)
+- `P` = wo du stehst (Augenhöhe 1,7). `aim` = unsichtbarer Blick-Punkt, den die Maus dreht (PointerLockControls hängt an `aim`, nicht an der Kamera).
+- `hero` = deine 3D-Figur, dreht sich in Laufrichtung, Laufanimation über `animateAvatar`.
+- `placeCamera()`: Kamera schräg hinter der Schulter (bis 3,2 m), rückt näher ran, wenn eine Wand im Weg ist; ganz nah wird die Figur ausgeblendet.
+
+## Wohnung, Tagesbonus, Bowling
+- **HOUSE 7** (links draußen) kann man für 60 Münzen kaufen (`HOME_PRICE`, gehört dann zu `arcade-items` als `home`). Drinnen: Kleiderschrank, Regal mit deinen Preisen („MY PRIZES“), Bett (alle 5 Min. → neue Münzen überall, `arcade-sleep`), Fernseher. Gebaut in `buildApartment` (world.js), Haus in `buildHouse(..., open=true)` (town.js).
+- **Tägliche Belohnung** (`dailyReward` in main.js, `arcade-daily`): Tag 1 = 5 Münzen, jeder Tag am Stück +3, höchstens 25. Tag verpasst = zurück auf Tag 1.
+- **BOWLING** an der Bowling-Tür: 5 Durchgänge à 2 Würfe, 2 Münzen pro Runde (`PROP_GAMES.bowling`).
+
 ## Admin-Menü (admin.js)
 - Öffnen: Strg+Shift+A · Adresse mit `#admin` · Handy: 5× schnell auf „NEON ALLEY“ im Startbildschirm. Start-PIN **2580** (im Menü änderbar, gespeichert in `arcade-admin-pin`).
 - Kann: Münzen/Tickets geben, Gratis spielen, Turbo, alles freischalten, Party, Status ansehen, Teleport, Spielstand löschen.
@@ -106,10 +117,11 @@ Dann im Browser `http://localhost:3000` bzw. `http://localhost:8000` öffnen.
 - [x] Hintergrundmusik: Jukebox mit 3 Chiptune-Songs (E = nächster Song / aus)
 - [x] CLAW (Greifautomat) und AIR HOCKEY spielbar
 - [x] Tickets & Preise: Spiele schenken Tickets, Preis-Theke tauscht sie ein
-- [ ] Karte (Taste M) wie beim flomado-Museum
+- [x] Karte (Taste M) wie beim flomado-Museum
 - [x] Gesamt-Highscore-Tafel an der Wand (HALL OF FAME)
 - [x] Tanzfläche, Türglocke, Klingel, Snacks, flackerndes OPEN-Schild, Autos
-- [ ] Ideen für später: gewonnene Preise im eigenen Regal ausstellen, Karte, Hupe bei Autos
+- [x] Third Person + echtere Figuren, eigene Wohnung mit Preis-Regal, Tagesbonus, Bowling spielbar
+- [ ] Ideen für später: Hupe bei Autos, gemeinsame Bestenliste für alle Besucher (braucht Online-Datenbank)
 - [x] Deko: Empfang mit Preistafel, Ticket-Automat, Preis-Theke, Greifautomat, Air-Hockey, Chill-Ecke, Snack-/Getränkeautomat
 - [x] Nacht, begehbare Läden mit Einkauf, Münzen + Jobs (Pizza ausliefern, Spülen)
 - [x] Handy-Steuerung: links ziehen = Joystick, rechts wischen = umsehen, Schild antippen = spielen; in Spielen Tippen = Leertaste, Wischen = Pfeiltaste

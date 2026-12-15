@@ -4,8 +4,9 @@ import { MACHINES, PROP_GAMES } from './machines.js';
 import { buildWorld, MACHINE_SPOTS, SPAWN, WORLD_LIMIT, FONT, NEON, PRIZES, insideHall } from './world.js';
 import { createJukebox } from './music.js';
 import { SHOPS, YUM, ITEMS, isOnce } from './shops.js';
-import { drawAvatar, dressAvatar } from './avatar.js';
+import { drawAvatar, dressAvatar, buildAvatar, animateAvatar } from './avatar.js';
 import { setupAdmin } from './admin.js';
+import { createMap } from './map.js';
 
 // ======================================================================
 //  Einstellungen
@@ -41,6 +42,7 @@ const hud = $('hud');
 const toastEl = $('toast');
 const passBtn = $('pass-btn');
 const wardrobeBtn = $('wardrobe-btn');
+const mapBtn = $('map-btn');
 
 // Steuerungs-Hinweis auf dem Startbildschirm passend zum Gerät
 if (TOUCH) {
@@ -420,8 +422,29 @@ function buyItem(it) {
 }
 
 // ======================================================================
+//  Tägliche Belohnung: jeden Tag Münzen – je mehr Tage am Stück, desto mehr
+//  Tag 1: 5 · Tag 2: 8 · Tag 3: 11 … höchstens 25. Einen Tag verpasst = wieder bei Tag 1.
+// ======================================================================
+function dayKey(offset) {
+  const d = new Date();
+  d.setDate(d.getDate() + offset);
+  return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
+}
+function dailyReward() {
+  const daily = load('arcade-daily', { last: '', streak: 0 });
+  if (daily.last === dayKey(0)) return;                  // heute schon abgeholt
+  const streak = daily.last === dayKey(-1) ? daily.streak + 1 : 1;
+  const coinsToday = Math.min(25, 5 + (streak - 1) * 3);
+  save('arcade-daily', { last: dayKey(0), streak });
+  addCoins(coinsToday, '');
+  fanfare();
+  setTimeout(() => toast(`📅 Tägliche Belohnung: +${coinsToday} 🪙 · ${streak} ${streak === 1 ? 'Tag' : 'Tage am Stück'} 🔥${streak > 1 ? ' – morgen gibt\'s mehr!' : ''}`, '#ffd23f', 4500), 100);
+}
+
+// ======================================================================
 //  ARCADE PASS: Status-Daten + Fenster öffnen
 // ======================================================================
+const HOME_PRICE = 60;   // Wohnung in HOUSE 7
 const STATUS = { id: 'status', title: 'ARCADE PASS', color: '#2b8cff', cost: 0, load: () => import('./games/status.js') };
 const RANKS = [[0, 'ROOKIE'], [40, 'PLAYER'], [120, 'PRO'], [300, 'CHAMPION'], [600, 'LEGEND'], [1200, 'ARCADE GOD']];
 function getStatus() {
@@ -586,10 +609,19 @@ async function init3D() {
   const scene = new THREE.Scene();
 
   const camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.1, 250);
-  camera.position.set(SPAWN.x, 1.7, SPAWN.z);   // draußen vor der Tür, Blick aufs Gebäude
 
-  controls = new PointerLockControls(camera, document.body);
-  scene.add(controls.getObject());
+  // ---------- Third Person ----------
+  // P = wo deine Figur steht (y = Augenhöhe, nur für die Rechnung). Start: draußen vor der Tür.
+  // aim = unsichtbarer "Blick": Maus / Wischen dreht ihn. Die Kamera schwebt dahinter und schaut auf die Figur.
+  const P = new THREE.Vector3(SPAWN.x, 1.7, SPAWN.z);
+  const aim = new THREE.Object3D();
+  controls = new PointerLockControls(aim, document.body);
+  controls.minPolarAngle = Math.PI / 2 - 0.5;    // nicht ganz nach oben schauen (Kamera würde im Boden landen)
+  controls.maxPolarAngle = Math.PI / 2 + 0.8;    // nach unten = Kamera geht höher
+  const hero = buildAvatar();                   // deine Figur
+  scene.add(hero);
+  let heroYaw = Math.PI;                        // Blickrichtung der Figur (π = zur Halle)
+  let walkPhase = 0, walkAmt = 0;
 
   // Handy: kein Maus-Fangen, stattdessen Joystick + Wischen
   resumeWalking = () => {
@@ -613,7 +645,10 @@ async function init3D() {
     // beim allerersten Mal kurz erklären, wie das mit dem Geld läuft
     if (!load('arcade-money-intro', false)) {
       save('arcade-money-intro', true);
+      save('arcade-daily', { last: dayKey(0), streak: 1 });     // heute gibt's schon die Start-Münzen
       setTimeout(() => toast('🪙 Du hast 10 Münzen. Jede Runde kostet 1 Münze. Mehr Geld: Münzen einsammeln, Pizza ausliefern, Teller spülen!', '#ffd23f', 6000), 1500);
+    } else {
+      setTimeout(dailyReward, 1200);
     }
   });
   resetTouch = () => {
@@ -630,7 +665,7 @@ async function init3D() {
   });
   controls.addEventListener('lock', () => {
     startScreen.classList.add('hidden');
-    crosshair.classList.remove('hidden');
+    // (kein Fadenkreuz in Third Person – es läge sonst auf dem Kopf der Figur)
     hud.classList.remove('hidden');
   });
   controls.addEventListener('unlock', () => {
@@ -644,8 +679,12 @@ async function init3D() {
   const cabinets = placeMachines(scene);
   const solids = [...world.colliders, ...cabinets.map((c) => c.box)];
 
+  // Karte (Taste M / 🗺-Knopf)
+  const map = createMap(world);
+  mapBtn.addEventListener('click', () => map.toggle());
+
   // Puppe im Klamottenladen trägt immer dein aktuelles Outfit
-  dressMannequin = () => world.mannequins.forEach((m) => dressAvatar(m, outfit));
+  dressMannequin = () => [...world.mannequins, hero].forEach((m) => dressAvatar(m, outfit));
   dressMannequin();
 
   // ---------- Admin-Menü (admin.js) ----------
@@ -683,7 +722,7 @@ async function init3D() {
     status: () => openStatus(true),
     targets: () => world.targets,
     teleport: (tg) => {
-      camera.position.set(tg.x, 1.7, tg.z);
+      P.set(tg.x, 1.7, tg.z);
       resumeWalking();
       toast(`📍 ${tg.name}`, '#00e5ff', 1400);
     },
@@ -767,6 +806,39 @@ async function init3D() {
       const shop = SHOPS.find((s) => s.name === spot.shop);
       openGame({ id: 'shop-' + shop.name, title: shop.name, color: shop.sign, cost: 0, shop, load: () => import('./games/shop.js') });
     },
+    bowling: () => openGame(PROP_GAMES.bowling),
+    // Wohnung in HOUSE 7: einmal kaufen, dann geht die Tür auf
+    home: () => {
+      if (owned.has('home')) { toast('🏠 Willkommen zu Hause!', '#ffd27a', 1600); return; }
+      if (!spendCoins(HOME_PRICE)) { brokeToast(); toast(`🏠 Die Wohnung kostet ${HOME_PRICE} 🪙 – du hast ${coins}.`, '#ffd27a', 3200); return; }
+      owned.add('home');
+      save('arcade-items', [...owned]);
+      world.fx.openHome(true);
+      fanfare();
+      confetti(80);
+      toast('🏠 Die Wohnung gehört jetzt dir! Komm rein.', '#ffd27a', 3200);
+    },
+    wardrobe: () => openWardrobe(),
+    shelf: () => {
+      const n = prizeCount();
+      toast(n ? `🏆 Dein Regal: ${Object.entries(myPrizes).map(([k, v]) => `${v}× ${k}`).join(', ')}` : '🏆 Noch leer – tausch Tickets an der Preis-Theke in der Halle ein!', '#39ff14', 3500);
+    },
+    bed: () => {
+      const now = Date.now();
+      const next = load('arcade-sleep', 0);
+      if (now < next) { toast(`😴 Du bist noch gar nicht müde. (wieder in ${Math.ceil((next - now) / 60000)} Min.)`, '#2b8cff', 2200); return; }
+      save('arcade-sleep', now + 5 * 60000);
+      flashEl.style.background = '#000';
+      flashEl.classList.remove('on'); void flashEl.offsetWidth; flashEl.classList.add('on');
+      setTimeout(() => { flashEl.style.background = ''; }, 900);
+      world.fx.respawnCoins();
+      beep(392, 0.3, 'sine', 0.05); setTimeout(() => beep(330, 0.5, 'sine', 0.05), 300);
+      toast('😴 Zzz… Gut geschlafen! Über Nacht sind überall neue Münzen aufgetaucht.', '#2b8cff', 3500);
+    },
+    tv: () => {
+      const shows = ['📺 Läuft gerade: „Pixel-Kochen mit Chef Pizza“', '📺 Nachrichten: Rekord an der SNAKE-Maschine!', '📺 Werbung: Jetzt NEU bei GADGETS – der Münz-Magnet!', '📺 Wetter: Nacht, Neon, 100 % Spaß.', '📺 Ein alter Zeichentrick über eine sprechende Münze.'];
+      toast(pick(shows), '#00e5ff', 2800);
+    },
     // Sofa: unter den Kissen liegt manchmal Kleingeld
     sofa: () => {
       const now = performance.now();
@@ -846,6 +918,7 @@ async function init3D() {
   // ---------- Ruhmeshalle ----------
   const ALL_GAMES = [...MACHINES.filter((m) => m.load && m.id !== 'secret'), ...Object.values(PROP_GAMES)];
   function drawFame() {
+    world.fx.shelf(myPrizes);
     world.fame.draw([
       ...ALL_GAMES.map((m) => {
         const v = storageFor(m.id).get();
@@ -856,12 +929,13 @@ async function init3D() {
       { title: 'COLLECTION', value: `${[...owned].filter((id) => ['collect', 'song'].includes(ITEMS[id]?.effect)).length}/${SHOPS.reduce((n, sh) => n + sh.items.filter((i) => i.effect === 'collect' || i.effect === 'song').length, 0)}`, color: '#ff8a00' },
     ]);
   }
+  world.fx.openHome(owned.has('home'));
   drawFame();
   onGameClosed = drawFame;
 
   // ---------- Pizza-Job: Pizza zu einem zufälligen Ziel bringen, bevor sie kalt ist ----------
   startJob = () => {
-    const here = camera.position;
+    const here = P;
     const options = world.targets.filter((tg) => tg.name !== 'PIZZA' && Math.hypot(tg.x - here.x, tg.z - here.z) > 12);
     const target = pick(options);
     const dist = Math.hypot(target.x - here.x, target.z - here.z);
@@ -873,7 +947,7 @@ async function init3D() {
   };
   function updateJob() {
     if (!job) return;
-    const p = camera.position;
+    const p = P;
     const left = job.until - performance.now();
     if (Math.hypot(job.target.x - p.x, job.target.z - p.z) < 1.8) {
       // Lohn: Grundlohn nach Strecke + Trinkgeld für übrige Zeit
@@ -907,6 +981,7 @@ async function init3D() {
     if (e.code === 'KeyE' && controls.isLocked && nearest) nearest.action();
     if (e.code === 'KeyP' && controls.isLocked && !e.ctrlKey) openStatus();
     if (e.code === 'KeyI' && controls.isLocked && !e.ctrlKey) openWardrobe();
+    if (e.code === 'KeyM' && (controls.isLocked || touchActive)) map.toggle();
     // Geheimcode auch direkt in der Halle: ↑↑↓↓←→←→ B A
     if (controls.isLocked) {
       konami = e.code === KONAMI[konami] ? konami + 1 : (e.code === KONAMI[0] ? 1 : 0);
@@ -949,11 +1024,11 @@ async function init3D() {
         stick.y = dy / STICK_R;
         stickKnob.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
       } else if (tp.identifier === look.id) {
-        euler.setFromQuaternion(camera.quaternion);
+        euler.setFromQuaternion(aim.quaternion);
         euler.y -= (tp.clientX - look.x) * LOOK_SPEED;
         euler.x -= (tp.clientY - look.y) * LOOK_SPEED;
-        euler.x = Math.max(-1.4, Math.min(1.4, euler.x));
-        camera.quaternion.setFromEuler(euler);
+        euler.x = Math.max(-0.8, Math.min(0.5, euler.x));
+        aim.quaternion.setFromEuler(euler);
         look.x = tp.clientX;
         look.y = tp.clientY;
       }
@@ -981,21 +1056,56 @@ async function init3D() {
   // Wände, Theken, Automaten usw. sind Kästen – in die darf man nicht hineinlaufen
   function collides(pos) {
     if (Math.abs(pos.x) > WORLD_LIMIT || Math.abs(pos.z) > WORLD_LIMIT) return true;
+    const hd = world.homeDoor;
+    if (hd?.locked && pos.x > hd.box.min.x - RADIUS && pos.x < hd.box.max.x + RADIUS && pos.z > hd.box.min.z - RADIUS && pos.z < hd.box.max.z + RADIUS) return true;
     return solids.some((b) =>
       pos.x > b.min.x - RADIUS && pos.x < b.max.x + RADIUS &&
       pos.z > b.min.z - RADIUS && pos.z < b.max.z + RADIUS);
   }
 
+  // ---------- Kamera hinter der Figur ----------
+  // Rückt näher ran, wenn eine Wand, ein Automat oder die Decke im Weg ist.
+  const CAM_DIST = 3.2;
+  const camTarget = new THREE.Vector3();
+  const camDir = new THREE.Vector3();
+  const camTry = new THREE.Vector3();
+  let camDist = CAM_DIST;
+  function camBlocked(p) {
+    const m = 0.18;
+    return solids.some((b) =>
+      p.x > b.min.x - m && p.x < b.max.x + m && p.y > b.min.y - m && p.y < b.max.y + m &&
+      p.z > b.min.z - m && p.z < b.max.z + m);
+  }
+  function placeCamera() {
+    camDir.set(0, 0, -1).applyQuaternion(aim.quaternion);
+    // über die rechte Schulter schauen (wenn da keine Wand ist)
+    const sx = -camDir.z, sz = camDir.x, sl = Math.hypot(sx, sz) || 1;
+    camTarget.set(P.x + (sx / sl) * 0.45, 1.6, P.z + (sz / sl) * 0.45);
+    if (camBlocked(camTarget)) camTarget.set(P.x, 1.6, P.z);
+    const maxY = insideHall(P) ? 5.6 : 3.2;        // Laden-Decke ist niedriger
+    let want = 0.35;
+    for (let d = 0.35; d <= CAM_DIST; d += 0.1) {
+      camTry.copy(camTarget).addScaledVector(camDir, -d);
+      if (camTry.y > maxY || camTry.y < 0.35 || camBlocked(camTry)) break;
+      want = d;
+    }
+    // sanft zurück, schnell nach vorne (damit man nie durch Wände guckt)
+    camDist = want < camDist ? want : camDist + (want - camDist) * 0.08;
+    camera.position.copy(camTarget).addScaledVector(camDir, -camDist);
+    camera.lookAt(camTarget.x + camDir.x, camTarget.y + camDir.y, camTarget.z + camDir.z);
+    hero.visible = camDist > 0.8;                  // ganz nah: Figur ausblenden
+  }
+
   // ---------- Welcher Automat ist vor mir? ----------
   const lookDir = new THREE.Vector3();
   function updateNearest() {
-    camera.getWorldDirection(lookDir);
+    lookDir.set(0, 0, -1).applyQuaternion(aim.quaternion);
     const len = Math.hypot(lookDir.x, lookDir.z) || 1;
     nearest = null;
     let bestDist = INTERACT_DISTANCE;
     for (const it of interactables) {
-      const dx = it.x - camera.position.x;
-      const dz = it.z - camera.position.z;
+      const dx = it.x - P.x;
+      const dz = it.z - P.z;
       const d = Math.hypot(dx, dz) || 0.001;
       const facing = (dx * lookDir.x + dz * lookDir.z) / (d * len);
       // nur wenn man VOR dem Ding steht (nicht dahinter oder daneben)
@@ -1082,27 +1192,38 @@ async function init3D() {
         run = Math.hypot(f, r) > 0.9 ? 1.4 : 1;   // Joystick ganz raus = schneller
       }
       const len = Math.max(1, Math.hypot(f, r));
-      const pos = camera.position;
-
-      // erst vorwärts, dann seitwärts – so kann man an Wänden "entlang rutschen"
-      const before = pos.clone();
+      const pos = P;
       const fast = (boost.speedUntil > performance.now() ? 1.5 : 1)   // Kaffee/Milchshake
         * (outfit.shoes === 'wear-skates' ? 1.15 : 1)                 // Rollschuhe
         * (adminFlags.turbo ? 2 : 1);                                 // Admin-Turbo
-      controls.moveForward((f / len) * SPEED * run * fast * dt);
-      if (collides(pos)) pos.copy(before);
-      const mid = pos.clone();
-      controls.moveRight((r / len) * SPEED * run * fast * dt);
-      if (collides(pos)) pos.copy(mid);
+      // Laufrichtung kommt vom Blick (Kamera), nicht von der Figur
+      lookDir.set(0, 0, -1).applyQuaternion(aim.quaternion);
+      lookDir.y = 0;
+      lookDir.normalize();
+      const step = SPEED * run * fast * dt / len;
+      const mx = (lookDir.x * f - lookDir.z * r) * step;
+      const mz = (lookDir.z * f + lookDir.x * r) * step;
+      // erst x, dann z – so kann man an Wänden "entlang rutschen"
+      pos.x += mx;
+      if (collides(pos)) pos.x -= mx;
+      pos.z += mz;
+      if (collides(pos)) pos.z -= mz;
 
-      // leichtes Wippen beim Laufen
+      // Figur dreht sich in Laufrichtung und bewegt Arme + Beine
       const moving = f !== 0 || r !== 0;
-      pos.y = 1.7 + (moving ? Math.sin(t * 10 * run) * 0.04 : 0);
+      if (moving) {
+        const want = Math.atan2(mx, mz);
+        let d = want - heroYaw;
+        d = Math.atan2(Math.sin(d), Math.cos(d));
+        heroYaw += d * Math.min(1, dt * 12);
+        walkPhase += dt * 8.5 * Math.min(1.6, run * fast);
+      }
+      walkAmt += ((moving ? Math.min(1.2, run) : 0) - walkAmt) * Math.min(1, dt * 10);
 
       updateNearest();
 
       // Türglocke beim Betreten der Halle
-      const inside = insideHall(pos);
+      const inside = insideHall(P);
       if (inside && !wasInside) {
         beep(1319, 0.35, 'sine', 0.07);
         setTimeout(() => beep(1047, 0.5, 'sine', 0.07), 280);
@@ -1111,8 +1232,15 @@ async function init3D() {
       wasInside = inside;
     }
 
+    // Figur + Kamera hinter ihr
+    hero.position.set(P.x, 0, P.z);
+    hero.rotation.y = heroYaw;
+    animateAvatar(hero, walkPhase, walkAmt);
+    placeCamera();
+    map.draw({ player: P, yaw: heroYaw, job: job?.target, home: owned.has('home') });
+
     const party = partyOn();
-    const found = world.update(t, dt, { player: camera.position, beat: jukebox.beat(), songName: jukebox.songName, party, coinReach: owned.has('magnet') ? 2 : 0.75 });
+    const found = world.update(t, dt, { player: P, beat: jukebox.beat(), songName: jukebox.songName, party, coinReach: owned.has('magnet') ? 2 : 0.75 });
     if (found) addCoins(found);
     updateJob();
     // Anzeige oben (Job-Zeit, Boost) einmal pro Sekunde auffrischen
