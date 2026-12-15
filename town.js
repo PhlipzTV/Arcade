@@ -10,6 +10,7 @@ import * as THREE from 'three';
 import { NEON, basic, box, cyl, ball, group, canvasTex, neonText, neonSignTex, plane, buildCar } from './build.js';
 import { SHOPS } from './shops.js';
 import { glowSprite } from './money.js';
+import { buildAvatar } from './avatar.js';
 
 const shade = (hex, f) => new THREE.Color(hex).multiplyScalar(f);
 const NIGHT = 'rgba(6,6,28,0.74)';     // dunkler Schleier über Hauswänden
@@ -114,6 +115,8 @@ function drawGoods(g, kind, x, y, w, h) {
         case 'diner':  g.fillStyle = '#d8282a'; g.fillRect(cx - 12, by - 8, 24, 8); g.fillStyle = '#c47a2c'; g.beginPath(); g.arc(cx, by - 10, 12, Math.PI, 0); g.fill(); break;
         case 'records':g.fillStyle = '#111'; g.beginPath(); g.arc(cx, by - 18, 17, 0, Math.PI * 2); g.fill(); g.fillStyle = c; g.beginPath(); g.arc(cx, by - 18, 6, 0, Math.PI * 2); g.fill(); break;
         case 'ice':    g.fillStyle = '#e2b071'; g.beginPath(); g.moveTo(cx - 9, by - 20); g.lineTo(cx + 9, by - 20); g.lineTo(cx, by); g.fill(); g.fillStyle = ['#ff9ec7', '#fff4d6', '#9be3ff'][i % 3]; g.beginPath(); g.arc(cx, by - 24, 10, 0, Math.PI * 2); g.fill(); break;
+        case 'clothes':g.fillStyle = '#888'; g.fillRect(cx - 1, by - 36, 2, 5); g.fillStyle = c; g.beginPath(); g.moveTo(cx - 8, by - 31); g.lineTo(cx + 8, by - 31); g.lineTo(cx + 16, by - 24); g.lineTo(cx + 11, by - 20); g.lineTo(cx + 10, by - 2); g.lineTo(cx - 10, by - 2); g.lineTo(cx - 11, by - 20); g.lineTo(cx - 16, by - 24); g.fill(); break;
+        case 'gadgets':g.fillStyle = '#1a1a24'; g.fillRect(cx - 10, by - 34, 20, 32); g.fillStyle = c; g.fillRect(cx - 7, by - 30, 14, 22); g.fillStyle = '#fff'; g.fillRect(cx - 2, by - 6, 4, 2); break;
         case 'donuts': g.fillStyle = '#e2a05a'; g.beginPath(); g.arc(cx, by - 14, 13, 0, Math.PI * 2); g.fill(); g.fillStyle = ['#ff9ec7', '#7a4a2a', '#fff'][i % 3]; g.beginPath(); g.arc(cx, by - 15, 11, 0, Math.PI * 2); g.fill(); g.fillStyle = '#fff2cf'; g.beginPath(); g.arc(cx, by - 14, 4, 0, Math.PI * 2); g.fill(); break;
       }
     }
@@ -170,8 +173,10 @@ function menuTex(shop) {
     g.textAlign = 'center';
     neonText(g, shop.name, w / 2, 52, 30, shop.sign, 14);
     g.font = '18px "Press Start 2P", monospace';
-    shop.items.forEach((it, i) => {
+    const list = shop.items.length > 5 ? [...shop.items.slice(0, 4), { name: `+${shop.items.length - 4} MORE...`, price: -1 }] : shop.items;
+    list.forEach((it, i) => {
       const y = 110 + i * 46;
+      if (it.price < 0) { g.textAlign = 'left'; g.fillStyle = '#9ad'; g.fillText(it.name, 30, y); return; }
       g.textAlign = 'left'; g.fillStyle = '#fff';
       g.fillText(it.name, 30, y);
       g.textAlign = 'right'; g.fillStyle = it.price ? '#ffd23f' : '#39ff14';
@@ -210,6 +215,7 @@ function shopkeeper(parent, cfg, z) {
   switch (cfg.hat) {
     case 'chef': cyl(g, 0.2, 0.17, 0.32, white, [0, 2.02, 0], 12); ball(g, 0.2, white, [0, 2.2, 0]); break;
     case 'cap': cyl(g, 0.21, 0.22, 0.12, basic(cfg.shirt === '#ffffff' ? 0xd8282a : cfg.shirt), [0, 1.88, 0], 12); box(g, [0.3, 0.03, 0.2], basic(0x222222), [0, 1.84, 0.22]); break;
+    case 'beanie': ball(g, 0.215, basic(0xff4fa3), [0, 1.8, 0]); cyl(g, 0.22, 0.22, 0.07, white, [0, 1.82, 0], 12); ball(g, 0.06, white, [0, 2.04, 0]); break;
     case 'paper': box(g, [0.36, 0.14, 0.2], white, [0, 1.9, 0]); break;
     case 'glasses': for (const x of [-0.08, 0.08]) box(g, [0.11, 0.08, 0.02], basic(0x111111), [x, 1.76, 0.21]); break;
     case 'headphones': {
@@ -322,6 +328,30 @@ function buildShop(scene, solid, shop, x, front) {
     }
   }
 
+  // Klamottenladen: Puppe mit DEINEM Outfit auf einem Podest + Spiegel
+  let mannequin = null;
+  if (shop.goods === 'clothes') {
+    const px = w / 2 - 1.6, pz = -1.2;
+    const pod = cyl(g, 0.55, 0.6, 0.25, basic(shade(shop.trim, 0.9)), [px, 0.125, pz], 20);
+    solid(pod);
+    cyl(g, 0.56, 0.56, 0.03, basic(shop.sign), [px, 0.25, pz], 20);
+    mannequin = buildAvatar();
+    mannequin.position.set(px, 0.25, pz);
+    mannequin.rotation.y = -0.6;
+    g.add(mannequin);
+    plane(g, neonSignTex('YOUR LOOK', shop.sign, 512, 128, 64), 1.6, 0.4, [px, 2.45, pz]);
+    // Spiegel auf der anderen Seite
+    const mx = -w / 2 + t + 0.03;
+    box(g, [0.06, 2.1, 1.1], basic(shade(shop.trim, 0.8)), [mx, 1.25, -1.6]);
+    const mirror = plane(g, canvasTex(64, 128, (c, cw, ch) => {
+      const grd = c.createLinearGradient(0, 0, cw, ch);
+      grd.addColorStop(0, '#cfe3f0'); grd.addColorStop(0.5, '#8fb0c8'); grd.addColorStop(1, '#d9ecf7');
+      c.fillStyle = grd; c.fillRect(0, 0, cw, ch);
+      c.fillStyle = 'rgba(255,255,255,0.5)'; c.fillRect(8, 0, 6, ch); c.fillRect(20, 0, 3, ch);
+    }), 0.95, 1.95, [mx + 0.04, 1.25, -1.6], Math.PI / 2);
+    mirror.renderOrder = 1;
+  }
+
   // Dach-Krimskrams
   if (h >= 9) {
     cyl(g, 0.9, 0.9, 1.6, basic(0x3a2a1e), [w / 4, h + 1.3, 0], 12);
@@ -334,6 +364,7 @@ function buildShop(scene, solid, shop, x, front) {
     counter: { ...toWorld(0, cz + 0.55), nx: 0, nz: -1 },       // hier steht man zum Einkaufen
     door: toWorld(0, D / 2 + 1.0),                            // vor der Tür (Lieferziel)
     inside: [toWorld(-w / 2 + 1.6, 3.2), toWorld(w / 2 - 1.6, 3.2)],   // Münz-Plätze drinnen
+    mannequin,
   };
 }
 
@@ -484,6 +515,7 @@ export function buildTown(scene, solid, { FACADE, STREET_Z, HALL_HALF }) {
   const spots = [];
   const targets = [];        // Lieferziele für den Pizza-Job: { name, x, z }
   const coinSpots = [];      // hier liegen Münzen
+  let mannequin = null;      // Puppe im Klamottenladen (trägt dein Outfit)
   const farWalk = STREET_Z + 4.5;
   const shopFront = STREET_Z + 5.6;
 
@@ -497,6 +529,7 @@ export function buildTown(scene, solid, { FACADE, STREET_Z, HALL_HALF }) {
     spots.push({ id: 'shop', shop: shop.name, ...info.counter, label: `${shop.name} – einkaufen`, color: shop.sign, reach: 2.4 });
     targets.push({ name: shop.name, ...info.door });
     coinSpots.push(info.inside[SHOPS.indexOf(shop) % 2]);   // eine Münze im Laden
+    if (info.mannequin) mannequin = info.mannequin;
     x += shop.w + gap;
   }
 
@@ -551,7 +584,7 @@ export function buildTown(scene, solid, { FACADE, STREET_Z, HALL_HALF }) {
     [-54, FACADE + 4], [54, FACADE + 4], [-48, STREET_Z - 4.6, 5], [47, farWalk, 5],
   ]) coinSpots.push({ x: cx, z: cz, value: v || 1 });
 
-  return { spots, targets, coinSpots };
+  return { spots, targets, coinSpots, mannequin };
 }
 
 // Parkplatz rechts neben der Arcade mit ein paar Autos

@@ -55,7 +55,7 @@ export function createCoins(scene, points) {
 
   return {
     // gibt zurück, wie viele Münzen man gerade aufgesammelt hat
-    update(t, dt, player) {
+    update(t, dt, player, reach = 0.75) {   // reach: Einsammel-Abstand (Münz-Magnet = größer)
       let got = 0;
       for (const c of coins) {
         if (c.respawn > 0) {
@@ -65,7 +65,7 @@ export function createCoins(scene, points) {
         }
         c.g.rotation.y = t * 2.5 + c.phase;
         c.g.position.y = 0.55 + Math.sin(t * 3 + c.phase) * 0.08;
-        if (Math.hypot(player.x - c.g.position.x, player.z - c.g.position.z) < 0.75) {
+        if (Math.hypot(player.x - c.g.position.x, player.z - c.g.position.z) < reach) {
           got += c.value;
           c.g.visible = false;
           c.respawn = 60 + Math.random() * 60;       // wächst nach 1–2 Minuten nach

@@ -15,8 +15,32 @@
 //     'collect'  Sammel-Stück – kann man nur einmal kaufen
 //     'song'     Schallplatte: schaltet den Song `song` in der Jukebox frei (nur einmal)
 //     'job'      startet einen Job (`job`: 'pizza' = ausliefern, 'dishes' = Spülen-Minispiel)
+//     'wear'     Klamotte für Körperteil `slot` ('hat' | 'glasses' | 'top' | 'shoes') – behält man für immer,
+//                nochmal auswählen = an-/ausziehen. `color` = Farbe, `look` = wie sie aussieht (avatar.js)
+//     'pass'     ARCADE PASS: Taste P (Handy: 🪪-Knopf) zeigt deinen Status – behält man für immer
+//     'magnet'   Münz-Magnet: sammelt Münzen aus 2 m Entfernung ein – behält man für immer
+//
+// Sachen, die man nur einmal kauft und dann für immer hat:
+export const ONCE = ['collect', 'song', 'wear', 'pass', 'magnet'];
+export const isOnce = (it) => ONCE.includes(it.effect);
 
 export const SHOPS = [
+  {
+    name: 'THREADS', sign: '#ff4fa3', wall: '#e9d4f7', trim: '#7a3f9a', awning: ['#2a1238', '#ff4fa3'], w: 9, h: 8, goods: 'clothes',
+    floor: ['#f6eefc', '#d9c4ec'], keeper: { shirt: '#2a1238', hat: 'beanie' },
+    items: [
+      { id: 'wear-cap', name: 'NEON CAP', price: 8, desc: 'HAT - FITS EVERY HEAD', effect: 'wear', slot: 'hat', look: 'cap', color: '#ff2bd6' },
+      { id: 'wear-beanie', name: 'COZY BEANIE', price: 10, desc: 'HAT - WARM & COOL', effect: 'wear', slot: 'hat', look: 'beanie', color: '#00e5ff' },
+      { id: 'wear-crown', name: 'GOLD CROWN', price: 60, desc: 'HAT - ARCADE ROYALTY', effect: 'wear', slot: 'hat', look: 'crown', color: '#ffd23f' },
+      { id: 'wear-shades', name: 'SUNGLASSES', price: 6, desc: 'GLASSES - AT NIGHT?!', effect: 'wear', slot: 'glasses', look: 'shades', color: '#111111' },
+      { id: 'wear-3d', name: '3D GLASSES', price: 9, desc: 'GLASSES - RED + BLUE', effect: 'wear', slot: 'glasses', look: '3d', color: '#ff3b3b' },
+      { id: 'wear-tee', name: 'ARCADE TEE', price: 8, desc: 'TOP - CLASSIC', effect: 'wear', slot: 'top', look: 'tee', color: '#ff2bd6' },
+      { id: 'wear-hoodie', name: 'NEON HOODIE', price: 15, desc: 'TOP - WITH HOOD', effect: 'wear', slot: 'top', look: 'hoodie', color: '#39ff14' },
+      { id: 'wear-jacket', name: 'GOLD JACKET', price: 35, desc: 'TOP - SHINY!', effect: 'wear', slot: 'top', look: 'jacket', color: '#ffd23f' },
+      { id: 'wear-sneakers', name: 'SNEAKERS', price: 10, desc: 'SHOES - FRESH', effect: 'wear', slot: 'shoes', look: 'sneakers', color: '#ffffff' },
+      { id: 'wear-skates', name: 'ROLLER SKATES', price: 25, desc: 'SHOES - 15% FASTER!', effect: 'wear', slot: 'shoes', look: 'skates', color: '#7c4dff' },
+    ],
+  },
   {
     name: 'TOYS', sign: '#ff2bd6', wall: '#f4c6d9', trim: '#c2577f', awning: ['#ff2bd6', '#ffffff'], w: 9, h: 7, goods: 'toys',
     floor: ['#ffe3f0', '#ffc3dd'], keeper: { shirt: '#ff2bd6', hat: 'cap' },
@@ -82,7 +106,18 @@ export const SHOPS = [
       { id: 'lucky', name: 'LUCKY DONUT', price: 5, desc: '2X TICKETS NEXT 3 GAMES', effect: 'lucky', games: 3 },
     ],
   },
+  {
+    name: 'GADGETS', sign: '#2b8cff', wall: '#cfe0f2', trim: '#2a4f7a', awning: ['#10243f', '#2b8cff'], w: 9, h: 9, goods: 'gadgets',
+    floor: ['#e6eef7', '#b9cbe0'], keeper: { shirt: '#10243f', hat: 'glasses' },
+    items: [
+      { id: 'pass', name: 'ARCADE PASS', price: 15, desc: 'PRESS P = SEE YOUR STATUS', effect: 'pass' },
+      { id: 'magnet', name: 'COIN MAGNET', price: 30, desc: 'GRAB COINS FROM 2M AWAY', effect: 'magnet' },
+    ],
+  },
 ];
+
+// alle Artikel nach id
+export const ITEMS = Object.fromEntries(SHOPS.flatMap((sh) => sh.items.map((it) => [it.id, it])));
 
 // lustige Sprüche zum Essen
 export const YUM = ['MMMH! 😋', 'LECKER! 😋', 'NOM NOM NOM 😋', 'ZWEITER MAGEN AKTIVIERT 😋'];

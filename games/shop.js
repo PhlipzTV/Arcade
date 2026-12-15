@@ -1,15 +1,18 @@
 // Laden-Theke: Speisekarte mit Hoch/Runter auswählen, Leertaste/A = kaufen.
 // Mit Maus/Finger direkt auf einen Artikel tippen.
-// Bekommt von main.js: shop (Name, Farbe, Artikel), coins() und buy(item) -> { ok, msg, close }.
+// Bekommt von main.js: shop (Name, Farbe, Artikel), coins(), owns(item) -> false | 'OWNED' | 'WEARING',
+// buy(item) -> { ok, msg, close } und (im Klamottenladen) avatar(g, x, y, größe) = deine Figur malen.
+// Mehr als 5 Artikel: die Liste scrollt mit.
 
-export function start(canvas, { color, sound, shop, coins, owns, buy, close }) {
+export function start(canvas, { color, sound, shop, coins, owns, buy, close, avatar }) {
   const g = canvas.getContext('2d');
   const W = canvas.width;
   const H = canvas.height;
   const FONT = '"Press Start 2P", monospace';
   const items = shop.items;
-  const TOP = 120, ROW = 56;
+  const TOP = 120, ROW = 56, VISIBLE = 5;
   let sel = 0;
+  let first = 0;            // oberste sichtbare Zeile
   let msg = 'WELCOME!', msgColor = '#fff', msgT = 2;
   let raf, last;
   let bump = 0;
@@ -34,8 +37,10 @@ export function start(canvas, { color, sound, shop, coins, owns, buy, close }) {
   function onDown(e) {
     const r = canvas.getBoundingClientRect();
     const y = ((e.clientY - r.top) / r.height) * H;
-    const i = Math.floor((y - TOP + ROW / 2 - 6) / ROW);
-    if (i < 0 || i >= items.length) return;
+    const row = Math.floor((y - TOP + ROW / 2 - 6) / ROW);
+    if (row < 0 || row >= VISIBLE) return;
+    const i = first + row;
+    if (i >= items.length) return;
     sel = i;
     if (e.pointerType === 'mouse') choose();   // Finger: main.js macht aus dem Tippen die Leertaste
   }
@@ -56,10 +61,18 @@ export function start(canvas, { color, sound, shop, coins, owns, buy, close }) {
     g.shadowBlur = 0;
     bump = Math.max(0, bump - dt * 3);
     text(`🪙 ${coins()}`, 14 + bump * 6, W - 18, 92, '#ffd23f', 'right');
-    text('MENU', 12, 18, 92, '#aaa');
+    if (avatar) avatar(g, 44, 100, 0.42);
+    else text('MENU', 12, 18, 92, '#aaa');
 
-    items.forEach((it, i) => {
-      const y = TOP + i * ROW;
+    // Ausschnitt so verschieben, dass die Auswahl sichtbar ist
+    if (sel < first) first = sel;
+    if (sel >= first + VISIBLE) first = sel - VISIBLE + 1;
+    if (first > 0) text('▲', 10, W / 2, TOP - 34, '#9ad', 'center');
+    if (first + VISIBLE < items.length) text('▼ MORE', 10, W / 2, TOP + VISIBLE * ROW - 18, '#9ad', 'center');
+
+    items.slice(first, first + VISIBLE).forEach((it, row) => {
+      const i = first + row;
+      const y = TOP + row * ROW;
       const isSel = i === sel;
       if (isSel) {
         g.fillStyle = 'rgba(255,255,255,0.08)';
@@ -68,10 +81,12 @@ export function start(canvas, { color, sound, shop, coins, owns, buy, close }) {
         g.strokeRect(10, y - 26, W - 20, ROW - 8);
       }
       const owned = owns(it);
-      text((isSel ? '▶ ' : '  ') + it.name, 13, 18, y, owned ? '#777' : '#fff');
-      const price = owned ? 'OWNED' : it.price === 0 ? 'FREE' : `${it.price}🪙`;
-      text(price, 13, W - 20, y, owned ? '#777' : it.price === 0 ? '#39ff14' : '#ffd23f', 'right');
-      if (isSel) text(it.desc, 9, 42, y + 18, '#9ad');
+      const wear = it.effect === 'wear';
+      text((isSel ? '▶ ' : '  ') + it.name, 13, 18, y, owned && !wear ? '#777' : '#fff');
+      const price = owned || (it.price === 0 ? 'FREE' : `${it.price}🪙`);
+      const pc = owned === 'WEARING' ? '#39ff14' : owned ? (wear ? '#9ad' : '#777') : it.price === 0 ? '#39ff14' : '#ffd23f';
+      text(price, owned ? 11 : 13, W - 20, y, pc, 'right');
+      if (isSel) text(owned && wear ? (owned === 'WEARING' ? 'SPACE = TAKE OFF' : 'SPACE = PUT ON') : it.desc, 9, 42, y + 18, '#9ad');
     });
 
     // Nachricht unten

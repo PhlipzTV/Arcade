@@ -410,3 +410,73 @@ body.touch #prompt {
 #game-coins { color: #ffd23f; font-size: 11px; white-space: nowrap; }
 #hud .job { border-color: #ff8a00; color: #ffb35c; animation: jobpulse 1s ease-in-out infinite; }
 @keyframes jobpulse { 50% { box-shadow: 0 0 14px #ff8a00; } }
+
+/* ---------- ARCADE PASS-Knopf (Handy) ---------- */
+#pass-btn {
+  position: fixed;
+  z-index: 6;
+  width: 46px;
+  height: 46px;
+  padding: 0;
+  font-size: 20px;
+  background: rgba(7, 4, 15, 0.7);
+  border: 2px solid #2b8cff;
+  top: calc(12px + env(safe-area-inset-top));
+  left: calc(68px + env(safe-area-inset-left));
+}
+#hud .pass { border-color: #2b8cff; }
+#hud .admin { border-color: #ff8a00; color: #ffb35c; }
+
+/* ---------- Admin-Menü ---------- */
+#admin {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(3, 2, 10, 0.82);
+  font-family: 'Inter', sans-serif;
+  color: #fff;
+}
+#admin.hidden { display: none; }
+#admin .admin-box {
+  width: min(560px, calc(100vw - 24px));
+  max-height: calc(100vh - 24px);
+  overflow-y: auto;
+  padding: 18px 20px;
+  background: #0d0820;
+  border: 3px solid #ff8a00;
+  border-radius: 14px;
+  box-shadow: 0 0 30px rgba(255, 138, 0, 0.35);
+}
+#admin .admin-head { display: flex; justify-content: space-between; align-items: center; font-family: 'Press Start 2P', monospace; color: #ff8a00; font-size: 16px; }
+#admin .admin-head button { padding: 6px 12px; font-size: 14px; }
+#admin h3 { margin: 16px 0 8px; font-size: 14px; color: #ffb35c; }
+#admin .row { display: flex; flex-wrap: wrap; gap: 8px; }
+#admin .row button, #admin .admin-pin button {
+  padding: 9px 12px;
+  font-family: 'Inter', sans-serif;
+  font-size: 13px;
+  font-weight: 600;
+  background: #1c1435;
+  color: #fff;
+  border: 2px solid #3b2d6b;
+  border-radius: 8px;
+  cursor: pointer;
+}
+#admin .row button:hover { border-color: #ff8a00; }
+#admin .row button.toggle.on { background: #1f4a17; border-color: #39ff14; }
+#admin .row button.danger { border-color: #ff3b3b; color: #ff9a9a; }
+#admin .tp button { font-size: 11px; padding: 7px 9px; }
+#admin .admin-note { margin: 14px 0 0; font-size: 12px; color: #8a83a8; }
+#admin .admin-pin { text-align: center; padding: 12px 0; }
+#admin .admin-pin input {
+  font-size: 22px; letter-spacing: 6px; text-align: center; width: 180px; padding: 8px;
+  background: #05020a; color: #fff; border: 2px solid #ff8a00; border-radius: 8px; margin-right: 6px;
+}
+#admin .admin-err { color: #ff3b3b; min-height: 1.2em; }
+#admin .admin-body { display: block; }
+#admin .admin-pin { display: none; }
+#admin.locked .admin-body { display: none; }
+#admin.locked .admin-pin { display: block; }

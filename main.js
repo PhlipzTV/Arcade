@@ -3,7 +3,9 @@ import { PointerLockControls } from 'three/addons/controls/PointerLockControls.j
 import { MACHINES, PROP_GAMES } from './machines.js';
 import { buildWorld, MACHINE_SPOTS, SPAWN, WORLD_LIMIT, FONT, NEON, PRIZES, insideHall } from './world.js';
 import { createJukebox } from './music.js';
-import { SHOPS, YUM } from './shops.js';
+import { SHOPS, YUM, ITEMS, isOnce } from './shops.js';
+import { drawAvatar, dressAvatar } from './avatar.js';
+import { setupAdmin } from './admin.js';
 
 // ======================================================================
 //  Einstellungen
@@ -37,6 +39,7 @@ const pauseBtn = $('pause-btn');
 const touchHelp = document.querySelector('.touch-help');
 const hud = $('hud');
 const toastEl = $('toast');
+const passBtn = $('pass-btn');
 
 // Steuerungs-Hinweis auf dem Startbildschirm passend zum Gerät
 if (TOUCH) {
@@ -133,10 +136,26 @@ const owned = new Set(load('arcade-items', []));     // gekaufte Sammel-Sachen +
 const boost = { speedUntil: 0, lucky: 0 };           // Milchshake/Kaffee + Glücks-Donut
 let luckyRound = false;                              // läuft gerade ein Spiel mit doppelten Tickets?
 let job = null;                                      // Pizza-Job: { target, until }
+let outfit = load('arcade-outfit', {});              // was man gerade anhat: { hat, glasses, top, shoes } (ids aus shops.js)
+let dressMannequin = () => {};                       // wird von init3D gesetzt: Puppe im Klamottenladen umziehen
+// Statistik für den ARCADE PASS
+const stats = Object.assign({ rounds: 0, earned: 0, spent: 0, pizzas: 0, plates: 0, secs: 0, since: Date.now() }, load('arcade-stats', {}));
+const saveStats = () => save('arcade-stats', stats);
+// Admin-Schalter (admin.js): free = alles gratis, turbo = doppelt so schnell laufen
+const adminFlags = load('arcade-admin-flags', {});
 
-function addCoins(n, why = '') {
+// Eine Runde bezahlen (Automaten, Flipper, Basketball). false = kein Geld.
+function payRound(cost) {
+  if (!adminFlags.free && !spendCoins(cost)) return false;
+  stats.rounds++;
+  saveStats();
+  return true;
+}
+
+function addCoins(n, why = '', count = true) {
   if (n <= 0) return;
   coins += n;
+  if (count) { stats.earned += n; saveStats(); }
   save('arcade-coins', coins);
   updateHud();
   beep(1568, 0.05, 'square', 0.05);
@@ -146,6 +165,8 @@ function addCoins(n, why = '') {
 function spendCoins(n) {
   if (coins < n) return false;
   coins -= n;
+  stats.spent += n;
+  saveStats();
   save('arcade-coins', coins);
   updateHud();
   return true;
@@ -159,7 +180,10 @@ function updateHud() {
   const speed = boost.speedUntil > performance.now() ? `<span>⚡ ${Math.ceil((boost.speedUntil - performance.now()) / 1000)}s</span>` : '';
   const lucky = boost.lucky > 0 ? `<span>🍩 x2 · ${boost.lucky}</span>` : '';
   const jobTxt = job ? `<span class="job">🍕 → ${job.target.name} · ${Math.max(0, Math.ceil((job.until - performance.now()) / 1000))}s</span>` : '';
-  hud.innerHTML = `<span>🪙 ${coins}</span><span>🎟 ${tickets}</span><span>🏆 ${prizeCount()}</span>${speed}${lucky}${jobTxt}`;
+  const pass = owned.has('pass') && !TOUCH ? '<span class="pass">🪪 P</span>' : '';
+  const free = adminFlags.free ? '<span class="admin">🛠 FREE</span>' : '';
+  hud.innerHTML = `<span>🪙 ${coins}</span><span>🎟 ${tickets}</span><span>🏆 ${prizeCount()}</span>${speed}${lucky}${jobTxt}${pass}${free}`;
+  passBtn.classList.toggle('hidden', !owned.has('pass'));
   if (gameCoins) gameCoins.textContent = `🪙 ${coins}`;
 }
 function addTickets(n) {
@@ -206,6 +230,7 @@ function confetti(n = 90) {
 // ======================================================================
 let partyUntil = 0;
 function startParty(secs = 45, text = '🎉 PARTY MODE! 🎉') {
+  if (text === '🎉 PARTY MODE! 🎉') save('arcade-party-found', true);   // für den ARCADE PASS
   partyUntil = performance.now() + secs * 1000;
   if (!jukebox.playing) jukebox.play(1);
   if (inGame) jukebox.duck(true);
@@ -266,18 +291,24 @@ async function openGame(machine) {
       tickets: addTickets,
       // Münze einwerfen: das Spiel fragt vor jeder Runde. false = kein Geld, Runde startet nicht.
       pay: cost > 0 ? () => {
-        if (!spendCoins(cost)) { brokeToast(); return false; }
+        if (!payRound(cost)) { brokeToast(); return false; }
         coinSound();
         luckyRound = boost.lucky > 0;
         if (luckyRound) { boost.lucky--; updateHud(); toast('🍩 LUCKY! Doppelte Tickets in dieser Runde', '#ff8a00', 1800); }
         return true;
       } : undefined,
       // Jobs (Spülen) zahlen Münzen aus
-      earn: (n) => addCoins(n, 'Lohn'),
+      earn: (n) => { stats.plates += n; addCoins(n, 'Lohn'); },
       // Laden
       shop: machine.shop,
       coins: () => coins,
-      owns: (it) => (it.effect === 'collect' || it.effect === 'song') && owned.has(it.id),
+      owns: (it) => {
+        if (!isOnce(it) || !owned.has(it.id)) return false;
+        return it.effect === 'wear' && outfit[it.slot] === it.id ? 'WEARING' : 'OWNED';
+      },
+      // Figur malen (Klamottenladen, ARCADE PASS) + Status-Daten
+      avatar: machine.shop?.goods === 'clothes' || machine.id === 'status' ? (g, x, y, sz) => drawAvatar(g, x, y, sz, outfit) : undefined,
+      status: getStatus,
       buy: (it) => buyItem(it),
       close: () => closeGame(true),
     });
@@ -307,8 +338,21 @@ function closeGame(relock) {
 let startJob = () => {};     // wird von init3D gesetzt (braucht die Lieferziele)
 const DISHES = { id: 'dishes', title: 'DISH DUTY', color: '#00e5ff', unit: ' PLATES', cost: 0, load: () => import('./games/dishes.js') };
 
+function wear(it, on) {
+  if (on) outfit[it.slot] = it.id;
+  else delete outfit[it.slot];
+  save('arcade-outfit', outfit);
+  dressMannequin();
+}
+
 function buyItem(it) {
-  const once = it.effect === 'collect' || it.effect === 'song';
+  const once = isOnce(it);
+  // Klamotten, die man schon hat: an- oder ausziehen (kostet nichts)
+  if (it.effect === 'wear' && owned.has(it.id)) {
+    const on = outfit[it.slot] !== it.id;
+    wear(it, on);
+    return { ok: true, msg: on ? 'LOOKING GOOD!' : 'TAKEN OFF' };
+  }
   if (once && owned.has(it.id)) return { ok: false, msg: 'YOU ALREADY HAVE IT' };
   if (it.effect === 'job') {
     if (it.job === 'pizza') {
@@ -343,9 +387,19 @@ function buyItem(it) {
       return { ok: true, msg: `+${it.value} TICKETS!` };
     case 'collect':
     case 'song':
+    case 'wear':
+    case 'pass':
+    case 'magnet':
       owned.add(it.id);
       save('arcade-items', [...owned]);
       onGameClosed();
+      updateHud();
+      if (it.effect === 'wear') { wear(it, true); return { ok: true, msg: 'YOURS FOREVER - LOOKING GOOD!' }; }
+      if (it.effect === 'pass') {
+        setTimeout(() => toast(TOUCH ? '🪪 ARCADE PASS! Tipp oben auf 🪪, um deinen Status zu sehen.' : '🪪 ARCADE PASS! Drück P, um deinen Status zu sehen.', '#2b8cff', 4000), 800);
+        return { ok: true, msg: 'PRESS P ANYTIME!' };
+      }
+      if (it.effect === 'magnet') return { ok: true, msg: 'COINS COME TO YOU NOW!' };
       if (it.effect === 'song') {
         setTimeout(() => { jukebox.playName(it.song); toast(`♪ ${it.song} – jetzt auch in der Jukebox!`, '#7c4dff', 3000); }, 300);
         return { ok: true, msg: 'NEW SONG UNLOCKED!' };
@@ -354,6 +408,63 @@ function buyItem(it) {
   }
   return { ok: false, msg: '???' };
 }
+
+// ======================================================================
+//  ARCADE PASS: Status-Daten + Fenster öffnen
+// ======================================================================
+const STATUS = { id: 'status', title: 'ARCADE PASS', color: '#2b8cff', cost: 0, load: () => import('./games/status.js') };
+const RANKS = [[0, 'ROOKIE'], [40, 'PLAYER'], [120, 'PRO'], [300, 'CHAMPION'], [600, 'LEGEND'], [1200, 'ARCADE GOD']];
+function getStatus() {
+  const xp = stats.rounds * 2 + stats.pizzas * 5 + stats.plates + prizeCount() * 10 + owned.size * 5 + Math.floor(stats.earned / 5);
+  let r = 0;
+  while (r + 1 < RANKS.length && xp >= RANKS[r + 1][0]) r++;
+  const next = RANKS[r + 1];
+  const progress = next ? (xp - RANKS[r][0]) / (next[0] - RANKS[r][0]) : 1;
+  const mins = Math.floor(stats.secs / 60);
+  const count = (fn) => Object.values(ITEMS).filter(fn);
+  const have = (list) => `${list.filter((i) => owned.has(i.id)).length}/${list.length}`;
+  const games = [...MACHINES.filter((m) => m.load && m.id !== 'secret'), ...Object.values(PROP_GAMES)];
+  return {
+    rank: RANKS[r][1], next: next?.[1], xp, progress,
+    rows: [
+      ['COINS', coins, '#ffd23f'], ['TICKETS', tickets, '#ffe600'], ['PRIZES', prizeCount(), '#39ff14'],
+      ['PLAYTIME', mins >= 60 ? `${Math.floor(mins / 60)}H ${mins % 60}M` : `${mins}M`],
+      ['ROUNDS PLAYED', stats.rounds], ['COINS EARNED', stats.earned], ['COINS SPENT', stats.spent],
+      ['PIZZAS DELIVERED', stats.pizzas], ['PLATES WASHED', stats.plates],
+    ],
+    scores: games.map((m) => {
+      const v = storageFor(m.id).get();
+      return [m.title, v === null ? '---' : `${v}${m.unit || ''}`, m.color];
+    }),
+    stuff: [
+      ['CLOTHES', have(count((i) => i.effect === 'wear')), '#ff4fa3'],
+      ['WEARING', Object.keys(outfit).length ? Object.values(outfit).length + ' ITEMS' : 'BASICS', '#ff4fa3'],
+      ['TOYS + COMICS', have(count((i) => i.effect === 'collect')), '#ff8a00'],
+      ['RECORDS', have(count((i) => i.effect === 'song')), '#7c4dff'],
+      ['GADGETS', have(count((i) => i.effect === 'pass' || i.effect === 'magnet')), '#2b8cff'],
+      ['PRIZES WON', prizeCount(), '#39ff14'],
+      ['PARTY MODE', load('arcade-party-found', false) ? 'FOUND!' : '???', '#39ff14'],
+      ['MEMBER SINCE', new Date(stats.since).toLocaleDateString('de-DE')],
+    ],
+  };
+}
+function openStatus(force = false) {
+  if (inGame) return;
+  if (!owned.has('pass') && !force) {
+    beep(200, 0.2, 'sawtooth', 0.05);
+    toast('🪪 Dafür brauchst du einen ARCADE PASS – gibt\'s im GADGETS-Laden.', '#2b8cff', 3200);
+    return;
+  }
+  openGame(STATUS);
+}
+passBtn.addEventListener('click', () => openStatus());
+
+// Spielzeit zählen (nur wenn man wirklich spielt)
+setInterval(() => {
+  if (document.hidden || !(inGame || touchActive || controls?.isLocked)) return;
+  stats.secs += 5;
+  saveStats();
+}, 5000);
 
 function drawComingSoon(g, machine, text = 'COMING SOON') {
   const { width: W, height: H } = gameCanvas;
@@ -499,6 +610,56 @@ async function init3D() {
   const cabinets = placeMachines(scene);
   const solids = [...world.colliders, ...cabinets.map((c) => c.box)];
 
+  // Puppe im Klamottenladen trägt immer dein aktuelles Outfit
+  dressMannequin = () => { if (world.mannequin) dressAvatar(world.mannequin, outfit); };
+  dressMannequin();
+
+  // ---------- Admin-Menü (admin.js) ----------
+  const pauseWalking = () => {
+    if (TOUCH) {
+      touchActive = false;
+      touchUI.classList.add('hidden');
+      promptEl.classList.add('hidden');
+      resetTouch();
+      showPause();
+    } else if (controls.isLocked) controls.unlock();
+  };
+  setupAdmin({
+    busy: () => inGame,
+    pause: pauseWalking,
+    resume: () => resumeWalking(),
+    flags: () => adminFlags,
+    setFlag: (k, v) => {
+      adminFlags[k] = v;
+      save('arcade-admin-flags', adminFlags);
+      updateHud();
+      toast(`🛠 ${k === 'free' ? 'Gratis spielen' : 'Turbo'}: ${v ? 'AN' : 'AUS'}`, '#ff8a00', 1600);
+    },
+    giveCoins: (n) => addCoins(n, '(Admin)', false),
+    setCoins: (n) => { coins = n; save('arcade-coins', coins); updateHud(); toast(`🛠 Münzen: ${n}`, '#ff8a00', 1400); },
+    giveTickets: (n) => { tickets += n; save('arcade-tickets', tickets); updateHud(); drawFame(); toast(`+${n} 🎟 (Admin)`, '#ffe600', 1400); },
+    unlockAll: () => {
+      for (const it of Object.values(ITEMS)) if (isOnce(it)) owned.add(it.id);
+      save('arcade-items', [...owned]);
+      updateHud();
+      drawFame();
+      toast('🔓 Alles freigeschaltet: Klamotten, Sammlung, Schallplatten, Gadgets', '#39ff14', 2600);
+    },
+    party: () => startParty(45, '🛠 ADMIN PARTY! 🎉'),
+    status: () => openStatus(true),
+    targets: () => world.targets,
+    teleport: (tg) => {
+      camera.position.set(tg.x, 1.7, tg.z);
+      resumeWalking();
+      toast(`📍 ${tg.name}`, '#00e5ff', 1400);
+    },
+    toast: (t) => toast(t, '#ff8a00'),
+    reset: () => {
+      for (const k of Object.keys(localStorage)) if (k.startsWith('arcade-') && k !== 'arcade-admin-pin') localStorage.removeItem(k);
+      location.reload();
+    },
+  });
+
   // ---------- Alles, womit man etwas machen kann ----------
   const SNACKS = ['🍫 CHOCO BAR', '🍿 POPCORN', '🍬 GUMMY BEARS', '🥨 PRETZEL', '🍪 COOKIE'];
   const DRINKS = ['🥤 NEON COLA', '🧃 PIXEL JUICE', '🥛 MILKSHAKE', '🫧 BUBBLE SODA', '⚡ ENERGY 8-BIT'];
@@ -543,7 +704,7 @@ async function init3D() {
     },
     // Flipper: eine Kugel spielen – Zufallspunkte, ab und zu ein Ticket
     pinball: (spot) => {
-      if (!spendCoins(1)) { brokeToast(); return; }
+      if (!payRound(1)) { brokeToast(); return; }
       coinSound();
       world.fx.pinball(spot.index);
       const pts = Math.round((5 + Math.random() ** 2 * 120)) * 1000;
@@ -557,7 +718,7 @@ async function init3D() {
     // Basketball: Wurf mit ~55 % Trefferchance
     hoops: (spot) => {
       if (world.fx.busy?.(spot.index)) return;
-      if (!spendCoins(1)) { brokeToast(); return; }
+      if (!payRound(1)) { brokeToast(); return; }
       const hit = Math.random() < 0.55;
       const started = world.fx.shoot(spot.index, hit, (ok) => {
         if (ok) { beep(1046, 0.08, 'square', 0.06); setTimeout(() => beep(1568, 0.12, 'square', 0.06), 90); addTickets(1); }
@@ -658,7 +819,7 @@ async function init3D() {
       }),
       { title: 'TICKETS', value: String(tickets), color: '#ffe600' },
       { title: 'PRIZES', value: String(prizeCount()), color: '#39ff14' },
-      { title: 'COLLECTION', value: `${owned.size}/${SHOPS.reduce((n, sh) => n + sh.items.filter((i) => i.effect === 'collect' || i.effect === 'song').length, 0)}`, color: '#ff8a00' },
+      { title: 'COLLECTION', value: `${[...owned].filter((id) => ['collect', 'song'].includes(ITEMS[id]?.effect)).length}/${SHOPS.reduce((n, sh) => n + sh.items.filter((i) => i.effect === 'collect' || i.effect === 'song').length, 0)}`, color: '#ff8a00' },
     ]);
   }
   drawFame();
@@ -685,6 +846,8 @@ async function init3D() {
       const pay = Math.round(3 + job.dist / 12 + Math.max(0, left / 1000) / 6);
       world.fx.beacon(null);
       job = null;
+      stats.pizzas++;
+      saveStats();
       fanfare();
       addCoins(pay, '– Pizza geliefert! 🍕');
       return;
@@ -708,6 +871,7 @@ async function init3D() {
     keys[e.code] = true;
     if (e.repeat) return;
     if (e.code === 'KeyE' && controls.isLocked && nearest) nearest.action();
+    if (e.code === 'KeyP' && controls.isLocked && !e.ctrlKey) openStatus();
     // Geheimcode auch direkt in der Halle: ↑↑↓↓←→←→ B A
     if (controls.isLocked) {
       konami = e.code === KONAMI[konami] ? konami + 1 : (e.code === KONAMI[0] ? 1 : 0);
@@ -887,7 +1051,9 @@ async function init3D() {
 
       // erst vorwärts, dann seitwärts – so kann man an Wänden "entlang rutschen"
       const before = pos.clone();
-      const fast = boost.speedUntil > performance.now() ? 1.5 : 1;   // Kaffee/Milchshake
+      const fast = (boost.speedUntil > performance.now() ? 1.5 : 1)   // Kaffee/Milchshake
+        * (outfit.shoes === 'wear-skates' ? 1.15 : 1)                 // Rollschuhe
+        * (adminFlags.turbo ? 2 : 1);                                 // Admin-Turbo
       controls.moveForward((f / len) * SPEED * run * fast * dt);
       if (collides(pos)) pos.copy(before);
       const mid = pos.clone();
@@ -911,7 +1077,7 @@ async function init3D() {
     }
 
     const party = partyOn();
-    const found = world.update(t, dt, { player: camera.position, beat: jukebox.beat(), songName: jukebox.songName, party });
+    const found = world.update(t, dt, { player: camera.position, beat: jukebox.beat(), songName: jukebox.songName, party, coinReach: owned.has('magnet') ? 2 : 0.75 });
     if (found) addCoins(found);
     updateJob();
     // Anzeige oben (Job-Zeit, Boost) einmal pro Sekunde auffrischen

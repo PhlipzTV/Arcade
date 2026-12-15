@@ -214,10 +214,10 @@ export function buildWorld(scene, renderer) {
       l.intensity = state.party ? 30 + 30 * state.beat : 40;
     });
     // Münzen: gibt zurück, wie viele man gerade eingesammelt hat
-    return coins.update(t, dt, state.player);
+    return coins.update(t, dt, state.player, state.coinReach);
   }
 
-  return { colliders, pulse, spots, update, fame, insideHall, fx, targets: town.targets };
+  return { colliders, pulse, spots, update, fame, insideHall, fx, targets: town.targets, mannequin: town.mannequin };
 }
 
 const xz = (p) => ({ x: p.x, z: p.z });
