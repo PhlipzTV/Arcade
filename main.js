@@ -14,7 +14,7 @@ import { itemModel } from './items3d.js';
 // ======================================================================
 //  Einstellungen
 // ======================================================================
-const SPEED = 5;                          // Laufgeschwindigkeit
+const SPEED = 4.2;                        // Laufgeschwindigkeit (gemütlich – Hoverboard macht schneller)
 const RADIUS = 0.35;                        // "Körperbreite" für Kollision
 const INTERACT_DISTANCE = 2.6;              // wie nah man an einen Automaten muss
 const LOOK_SPEED = 0.005;                   // wie schnell man sich per Wischen umsieht
@@ -44,6 +44,7 @@ const hud = $('hud');
 const toastEl = $('toast');
 const passBtn = $('pass-btn');
 const wardrobeBtn = $('wardrobe-btn');
+const hoverBtn = $('hover-btn');
 const mapBtn = $('map-btn');
 
 // Steuerungs-Hinweis auf dem Startbildschirm passend zum Gerät
@@ -145,6 +146,8 @@ const owned = new Set(load('arcade-items', []));     // gekaufte Sammel-Sachen +
 const boost = { speedUntil: 0, lucky: 0 };           // Milchshake/Kaffee + Glücks-Donut
 let luckyRound = false;                              // läuft gerade ein Spiel mit doppelten Tickets?
 let job = null;                                      // Pizza-Job: { target, until }
+let hovering = false;                                  // fährt man gerade Hoverboard? (Taste H)
+let setHover = () => {};                               // wird gesetzt, sobald die 3D-Welt steht
 let outfit = load('arcade-outfit', {});              // was man gerade anhat: { hat, glasses, top, shoes } (ids aus shops.js)
 let dressMannequin = () => {};                       // wird von init3D gesetzt: Puppe im Klamottenladen umziehen
 // Statistik für den ARCADE PASS
@@ -194,6 +197,8 @@ function updateHud() {
   passBtn.classList.toggle('hidden', !owned.has('pass'));
   wardrobeBtn.classList.toggle('hidden', ![...owned].some((id) => ITEMS[id]?.effect === 'wear'));
   wardrobeBtn.classList.toggle('shift', !owned.has('pass'));
+  hoverBtn.classList.toggle('hidden', !owned.has('hoverboard'));
+  hoverBtn.classList.toggle('on', hovering);
   if (gameCoins) gameCoins.textContent = `COINS ${coins}`;
 }
 function addTickets(n) {
@@ -365,6 +370,7 @@ function outfitModel(o) {
 // Zustand eines Laden-Artikels: Text auf dem Knopf + kleiner Hinweis
 function itemState(it) {
   if (it.effect === 'wear' && owned.has(it.id)) return outfit[it.slot] === it.id ? { label: 'Ausziehen', badge: 'TRÄGST DU' } : { label: 'Anziehen', badge: 'GEHÖRT DIR' };
+  if (it.effect === 'hover' && owned.has(it.id)) return { label: hovering ? 'Absteigen' : 'Aufsteigen', badge: 'GEHÖRT DIR' };
   if (isOnce(it) && owned.has(it.id)) return { label: null, badge: 'GEHÖRT DIR' };
   if (it.effect === 'job') return { label: 'Job starten' };
   return { label: it.price ? 'Kaufen' : 'Nehmen' };
@@ -469,6 +475,10 @@ function buyItem(it) {
     dressMannequin();
     return { ok: true, msg: 'Wieder ganz schlicht.' };
   }
+  if (it.effect === 'hover' && owned.has(it.id)) {
+    setHover(!hovering);
+    return { ok: true, msg: hovering ? 'Aufgestiegen – ab geht’s!' : 'Abgestiegen.' };
+  }
   if (once && owned.has(it.id)) return { ok: false, msg: 'Hast du schon.' };
   if (it.effect === 'job') {
     if (it.job === 'pizza') {
@@ -506,6 +516,7 @@ function buyItem(it) {
     case 'wear':
     case 'pass':
     case 'magnet':
+    case 'hover':
       owned.add(it.id);
       save('arcade-items', [...owned]);
       onGameClosed();
@@ -516,6 +527,10 @@ function buyItem(it) {
         return { ok: true, msg: TOUCH ? 'Oben auf den Pass-Knopf tippen, um deinen Status zu sehen.' : 'Drück P, um deinen Status zu sehen.' };
       }
       if (it.effect === 'magnet') return { ok: true, msg: 'Münzen kommen jetzt zu dir.' };
+      if (it.effect === 'hover') {
+        setHover(true);
+        return { ok: true, msg: TOUCH ? 'Gehört dir! Board-Knopf unten rechts = auf-/absteigen.' : 'Gehört dir! Taste H = auf-/absteigen.' };
+      }
       if (it.effect === 'song') {
         setTimeout(() => { jukebox.playName(it.song); toast(`♪ ${it.song} – jetzt auch in der Jukebox!`, '#8a3dff', 3000); }, 300);
         return { ok: true, msg: 'Neuer Song in der Jukebox!' };
@@ -578,7 +593,7 @@ function getStatus() {
       ['WEARING', Object.keys(outfit).length ? Object.values(outfit).length + ' ITEMS' : 'BASICS', '#ff4fa3'],
       ['TOYS + COMICS', have(count((i) => i.effect === 'collect')), '#ff7a1a'],
       ['RECORDS', have(count((i) => i.effect === 'song')), '#8a3dff'],
-      ['GADGETS', have(count((i) => i.effect === 'pass' || i.effect === 'magnet')), '#2b8cff'],
+      ['GADGETS', have(count((i) => ['pass', 'magnet', 'hover'].includes(i.effect))), '#2b8cff'],
       ['PRIZES WON', prizeCount(), '#2dffc4'],
       ['PARTY MODE', load('arcade-party-found', false) ? 'FOUND!' : '???', '#2dffc4'],
       ['MEMBER SINCE', new Date(stats.since).toLocaleDateString('de-DE')],
@@ -733,6 +748,33 @@ async function init3D() {
   controls.maxPolarAngle = Math.PI / 2 + 0.8;    // nach unten = Kamera geht höher
   const hero = buildAvatar();                   // deine Figur
   scene.add(hero);
+  // Hoverboard unter den Füßen (nur sichtbar, wenn man fährt)
+  const board = new THREE.Group();
+  const boardModel = itemModel(ITEMS.hoverboard);
+  boardModel.scale.setScalar(2.1);
+  boardModel.rotation.y = Math.PI / 2;            // längs in Laufrichtung
+  boardModel.position.y = -0.15;
+  board.add(boardModel);
+  const boardGlow = new THREE.Mesh(new THREE.CircleGeometry(0.55, 24), new THREE.MeshBasicMaterial({
+    color: 0x00e1ff, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false,
+  }));
+  boardGlow.rotation.x = -Math.PI / 2;
+  boardGlow.scale.set(0.55, 1, 1);
+  boardGlow.position.y = -0.32;
+  board.add(boardGlow);
+  board.visible = false;
+  hero.add(board);
+  setHover = (on) => {
+    hovering = on && owned.has('hoverboard');
+    board.visible = hovering;
+    if (!hovering) hero.position.y = 0;
+    save('arcade-hover', hovering);
+    beep(hovering ? 660 : 440, 0.15, 'sine', 0.05);
+    if (hovering) setTimeout(() => beep(990, 0.2, 'sine', 0.04), 110);
+    updateHud();
+  };
+  if (load('arcade-hover', false) && owned.has('hoverboard')) { hovering = true; board.visible = true; }
+  hoverBtn.addEventListener('click', () => setHover(!hovering));
   let heroYaw = Math.PI;                        // Blickrichtung der Figur (π = zur Halle)
   let walkPhase = 0, walkAmt = 0;
 
@@ -1090,6 +1132,7 @@ async function init3D() {
     if (e.code === 'KeyE' && controls.isLocked && nearest) nearest.action();
     if (e.code === 'KeyP' && controls.isLocked && !e.ctrlKey) openStatus();
     if (e.code === 'KeyI' && controls.isLocked && !e.ctrlKey) openWardrobe();
+    if (e.code === 'KeyH' && controls.isLocked && owned.has('hoverboard')) setHover(!hovering);
     if (e.code === 'KeyM' && (controls.isLocked || touchActive)) map.toggle();
     // Geheimcode auch direkt in der Halle: ↑↑↓↓←→←→ B A
     if (controls.isLocked) {
@@ -1306,7 +1349,7 @@ async function init3D() {
       const len = Math.max(1, Math.hypot(f, r));
       const pos = P;
       const fast = (boost.speedUntil > performance.now() ? 1.5 : 1)   // Kaffee/Milchshake
-        * (outfit.shoes === 'wear-skates' ? 1.15 : 1)                 // Rollschuhe
+        * (hovering ? 1.8 : outfit.shoes === 'wear-skates' ? 1.15 : 1) // Hoverboard / Rollschuhe
         * (adminFlags.turbo ? 2 : 1);                                 // Admin-Turbo
       // Laufrichtung kommt vom Blick (Kamera), nicht von der Figur
       lookDir.set(0, 0, -1).applyQuaternion(aim.quaternion);
@@ -1328,7 +1371,7 @@ async function init3D() {
         let d = want - heroYaw;
         d = Math.atan2(Math.sin(d), Math.cos(d));
         heroYaw += d * Math.min(1, dt * 12);
-        walkPhase += dt * 8.5 * Math.min(1.6, run * fast);
+        walkPhase += dt * 8.5 * Math.min(1.6, run * (hovering ? 1 : fast));
       }
       walkAmt += ((moving ? Math.min(1.2, run) : 0) - walkAmt) * Math.min(1, dt * 10);
 
@@ -1347,7 +1390,17 @@ async function init3D() {
     // Figur + Kamera hinter ihr
     hero.position.set(P.x, 0, P.z);
     hero.rotation.y = heroYaw;
-    animateAvatar(hero, walkPhase, walkAmt);
+    if (hovering) {
+      // auf dem Board: leicht in den Knien, schwebt und wippt, Brett kippt beim Fahren etwas nach hinten
+      animateAvatar(hero, 0, 0);
+      const r = hero.userData.rig;
+      r.legs.forEach(({ hip, knee }, i) => { hip.rotation.x = i ? 0.12 : -0.28; knee.rotation.x = 0.32; });
+      r.arms.forEach(({ sh, el }, i) => { sh.rotation.x = i ? -0.35 : 0.25; el.rotation.x = -0.4; });
+      hero.position.y = 0.34 + Math.sin(t * 3.2) * 0.035;
+      board.rotation.x = -walkAmt * 0.07;
+      boardGlow.material.opacity = 0.45 + Math.sin(t * 6) * 0.1;
+      boardGlow.position.y = 0.03 - hero.position.y;          // Leuchten bleibt knapp über dem Boden
+    } else animateAvatar(hero, walkPhase, walkAmt);
     placeCamera();
     map.draw({ player: P, yaw: heroYaw, job: job?.target, home: owned.has('home') });
 

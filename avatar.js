@@ -13,7 +13,7 @@
 import * as THREE from 'three';
 import { ITEMS } from './shops.js';
 
-export const PLAYER_LOOK = { skin: '#e0ac80', hair: 'short', hairColor: '#3b2416', shirt: '#5a5a6e', pants: '#2c4a7a', shoe: '#3a2a20' };
+export const PLAYER_LOOK = { skin: '#e0ac80', hair: 'short', hairColor: '#2e1d12', shirt: '#2e3142', pants: '#1f2a3d', shoe: '#22222a' };
 
 const mats = new Map();
 const mat = (c) => {
@@ -76,32 +76,43 @@ export function dressAvatar(root, outfit) {
     return p;
   };
 
+  const cap = (r, len, seg = 8) => new THREE.CapsuleGeometry(r, len, 2, seg);   // Glied mit runden Enden (keine Kugel-Gelenke)
+  const lathe = (pts, seg = 14) => new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r, y)), seg);
+
   // --- Beine (Hüfte -> Knie -> Fuß) ---
   const HIP = 0.92;
   const legs = [];
+  const sc = shoes ? shoes.color : L.shoe;
+  const sole = shoes?.look === 'loafers' ? '#15110c' : shoes ? '#e6e6ea' : '#d9d9de';
   for (const s of [-1, 1]) {
-    const hip = pivot(body, s * 0.09, HIP);
-    mesh(hip, cyl(0.078, 0.064, 0.44), pants, 0, -0.22);
+    const hip = pivot(body, s * 0.088, HIP);
+    mesh(hip, cap(0.074, 0.31), pants, 0, -0.21);                    // Oberschenkel
     const knee = pivot(hip, 0, -0.44);
-    mesh(knee, cyl(0.062, 0.05, 0.42), pants, 0, -0.21);
-    const sc = shoes ? shoes.color : L.shoe;
-    mesh(knee, bx(0.105, 0.07, 0.24), sc, 0, -0.445, 0.045);
-    if (shoes?.look === 'sneakers') mesh(knee, bx(0.11, 0.022, 0.245), '#ff2d95', 0, -0.47, 0.045);
+    mesh(knee, cap(0.056, 0.32), pants, 0, -0.2);                    // Unterschenkel
+    mesh(knee, cyl(0.06, 0.064, 0.05, 12), shade(pants, 0.85), 0, -0.4);   // Hosensaum
+    // Schuh: runde Kappe + Sohle
+    const toe = mesh(knee, cap(0.05, 0.13), sc, 0, -0.445, 0.045);
+    toe.rotation.x = Math.PI / 2;
+    toe.scale.set(1.05, 1, 0.78);
+    mesh(knee, bx(0.106, 0.028, 0.25), sole, 0, -0.475, 0.045);
+    if (shoes?.look === 'sneakers') mesh(knee, bx(0.108, 0.012, 0.18), '#ff2d95', 0, -0.455, 0.03);
     if (shoes?.look === 'loafers') mesh(knee, bx(0.06, 0.015, 0.03), '#ffd23f', 0, -0.41, 0.14);
     if (shoes?.look === 'skates') {
       for (const z of [-0.04, 0.13]) {
-        const w = mesh(knee, cyl(0.03, 0.03, 0.04, 8), '#ffc23d', 0, -0.5, z);
+        const w = mesh(knee, cyl(0.03, 0.03, 0.04, 8), '#ffc23d', 0, -0.51, z);
         w.rotation.z = Math.PI / 2;
       }
     }
     legs.push({ hip, knee });
   }
-  // Becken
-  mesh(body, bx(0.3, 0.16, 0.19), pants, 0, 0.96);
+  // Becken (Hose)
+  mesh(body, lathe([[0, 0.83], [0.135, 0.83], [0.158, 0.9], [0.156, 0.99], [0, 0.99]]), pants).scale.z = 0.66;
 
-  // --- Oberkörper (etwas flach, oben breiter) ---
-  const torso = mesh(body, cyl(0.175, 0.145, 0.5, 16), shirt, 0, 1.25);
+  // --- Oberkörper: Brust breiter, Taille schmaler, runde Schultern ---
+  const torso = mesh(body, lathe([[0, 0.94], [0.158, 0.94], [0.16, 1.0], [0.148, 1.1], [0.156, 1.22], [0.178, 1.33],
+    [0.19, 1.42], [0.178, 1.475], [0.12, 1.515], [0.055, 1.54], [0, 1.545]]), shirt);
   torso.scale.z = 0.62;
+  mesh(body, new THREE.TorusGeometry(0.052, 0.012, 6, 16), shade(shirt, 0.75), 0, 1.535, 0.005).rotation.x = Math.PI / 2;  // Kragen
   if (top?.look === 'tee') mesh(body, bx(0.13, 0.13, 0.01), '#ffffff', 0, 1.3, 0.11);
   if (top?.look === 'hoodie') {
     const hood = mesh(body, new THREE.TorusGeometry(0.1, 0.045, 6, 14), shirt, 0, 1.5, -0.05);
@@ -125,48 +136,63 @@ export function dressAvatar(root, outfit) {
   // --- Arme (Schulter -> Ellbogen -> Hand) ---
   const arms = [];
   for (const s of [-1, 1]) {
-    mesh(body, sph(0.068), shirt, s * 0.185, 1.45);
-    const sh = pivot(body, s * 0.2, 1.45);
-    sh.rotation.z = s * 0.08;
-    mesh(sh, cyl(0.052, 0.045, 0.29), shirt, 0, -0.145);
-    const el = pivot(sh, 0, -0.29);
-    mesh(el, cyl(0.044, 0.037, 0.25), longSleeves ? shirt : SKIN, 0, -0.125);
-    mesh(el, sph(0.042), SKIN, 0, -0.28);
+    const sh = pivot(body, s * 0.2, 1.425);
+    sh.rotation.z = s * 0.1;
+    if (longSleeves) mesh(sh, cap(0.052, 0.2), shirt, 0, -0.14);
+    else {
+      mesh(sh, cap(0.046, 0.2), SKIN, 0, -0.15);                      // Oberarm
+      mesh(sh, cyl(0.058, 0.055, 0.15, 12), shirt, 0, -0.055);         // kurzer Ärmel
+    }
+    const el = pivot(sh, 0, -0.285);
+    mesh(el, cap(0.041, 0.18), longSleeves ? shirt : SKIN, 0, -0.12);
+    if (longSleeves) mesh(el, cyl(0.04, 0.04, 0.03, 10), SKIN, 0, -0.235);   // Handgelenk
+    mesh(el, sph(0.046, 10, 8), SKIN, 0, -0.29, 0.005).scale.set(0.5, 1.15, 0.8);   // Hand (flach, zum Körper hin)
     arms.push({ sh, el });
   }
 
   // --- Hals + Kopf ---
-  mesh(body, cyl(0.045, 0.05, 0.1), SKIN, 0, 1.54);
-  const head = pivot(body, 0, 1.67);
-  const skull = mesh(head, sph(0.105, 18, 14), SKIN);
-  skull.scale.set(0.9, 1.08, 1);
+  mesh(body, cyl(0.046, 0.052, 0.11), SKIN, 0, 1.565);
+  const head = pivot(body, 0, 1.68);
+  mesh(head, sph(0.105, 16, 12), SKIN).scale.set(0.87, 1.07, 0.97);           // Schädel
   for (const s of [-1, 1]) {
-    mesh(head, sph(0.022, 8, 6), SKIN, s * 0.094, 0, -0.005);                  // Ohren
-    mesh(head, sph(0.013, 8, 6), '#1c1410', s * 0.035, 0.015, 0.088);          // Augen
-    mesh(head, bx(0.035, 0.008, 0.01), L.hairColor, s * 0.036, 0.042, 0.092);  // Augenbrauen
+    mesh(head, sph(0.024, 8, 6), SKIN, s * 0.092, -0.005, -0.005).scale.set(0.5, 1, 0.8);   // Ohren
+    mesh(head, sph(0.017, 8, 6), '#f4f1ec', s * 0.034, 0.012, 0.086).scale.set(1.15, 0.72, 0.5);   // Augapfel
+    mesh(head, sph(0.0095, 6, 4), '#2a1c14', s * 0.034, 0.012, 0.094).scale.set(1, 1, 0.5);       // Iris
+    const brow = mesh(head, bx(0.038, 0.009, 0.012), L.hairColor, s * 0.036, 0.04, 0.09);
+    brow.rotation.z = s * -0.12;
   }
-  mesh(head, bx(0.02, 0.035, 0.03), shade(SKIN, 0.92), 0, -0.012, 0.1);         // Nase
-  mesh(head, bx(0.04, 0.008, 0.01), shade(SKIN, 0.6), 0, -0.05, 0.092);         // Mund
+  const nose = mesh(head, new THREE.ConeGeometry(0.016, 0.045, 4), shade(SKIN, 0.93), 0, -0.012, 0.1);
+  nose.rotation.x = 0.35;
+  mesh(head, bx(0.036, 0.007, 0.01), shade(SKIN, 0.62), 0, -0.052, 0.092);    // Mund
 
   // Haare (unter einer Mütze nur ein bisschen)
   if (L.hair !== 'bald') {
-    const hair = mesh(head, new THREE.SphereGeometry(0.112, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.5), L.hairColor, 0, 0.012, -0.008);
-    hair.scale.set(0.95, 1.12, 1.02);
-    hair.rotation.x = -0.22;
-    mesh(head, bx(0.18, 0.1, 0.06), L.hairColor, 0, -0.01, -0.07);          // Hinterkopf
-    if (L.hair === 'long') mesh(head, bx(0.2, 0.26, 0.07), L.hairColor, 0, -0.1, -0.06);
-    if (L.hair === 'bun') mesh(head, sph(0.045), L.hairColor, 0, 0.1, -0.07);
+    const HC = L.hairColor;
+    if (!hat || hat.look === 'headphones') {                                               // Haar-Kappe oben (unter Mützen weg)
+      const hair = mesh(head, new THREE.SphereGeometry(0.113, 14, 7, 0, Math.PI * 2, 0, Math.PI * 0.52), HC, 0, 0.014, -0.008);
+      hair.scale.set(0.94, 1.12, 1.03);
+      hair.rotation.x = -0.24;
+    }
+    mesh(head, sph(0.1, 12, 8), HC, 0, -0.012, -0.035).scale.set(0.92, 0.9, 0.85);       // Hinterkopf
+    if (!hat || hat.look === 'headphones') {                                              // Pony (unter Mützen versteckt)
+      const fringe = mesh(head, bx(0.15, 0.035, 0.05), HC, 0.012, 0.078, 0.07);
+      fringe.rotation.set(0.5, 0, -0.16);
+    }
+    for (const s of [-1, 1]) mesh(head, bx(0.016, 0.06, 0.05), HC, s * 0.091, 0.02, 0.0);  // Koteletten
+    if (L.hair === 'long') mesh(head, cap(0.085, 0.16), HC, 0, -0.12, -0.055).scale.set(1.18, 1, 0.62);
+    if (L.hair === 'bun') mesh(head, sph(0.045), HC, 0, 0.1, -0.08);
   }
 
   // Brille
   if (gl?.look === 'monocle') {
-    mesh(head, new THREE.TorusGeometry(0.026, 0.006, 6, 14), gl.color, 0.035, 0.015, 0.1);
+    mesh(head, new THREE.TorusGeometry(0.026, 0.006, 6, 14), gl.color, 0.035, 0.013, 0.104);
     mesh(head, cyl(0.002, 0.002, 0.12, 4), gl.color, 0.06, -0.05, 0.095);
   } else if (gl) {
     const [l, r] = gl.look === '3d' ? ['#ff3b3b', '#00b8ff'] : [gl.color || '#111', gl.color || '#111'];
-    mesh(head, bx(0.05, 0.03, 0.008), l, -0.036, 0.015, 0.1);
-    mesh(head, bx(0.05, 0.03, 0.008), r, 0.036, 0.015, 0.1);
-    mesh(head, bx(0.19, 0.008, 0.008), gl.look === '3d' ? '#ffffff' : '#222', 0, 0.03, 0.1);
+    mesh(head, bx(0.056, 0.034, 0.008), l, -0.036, 0.013, 0.108);
+    mesh(head, bx(0.056, 0.034, 0.008), r, 0.036, 0.013, 0.108);
+    mesh(head, bx(0.19, 0.008, 0.008), gl.look === '3d' ? '#ffffff' : '#222', 0, 0.03, 0.106);
+    for (const s of [-1, 1]) mesh(head, bx(0.006, 0.008, 0.1), '#222', s * 0.092, 0.025, 0.06);   // Bügel
   }
 
   // Hut
@@ -177,9 +203,9 @@ export function dressAvatar(root, outfit) {
       mesh(head, bx(0.16, 0.012, 0.11), hc, 0, 0.035, 0.12);
       break;
     case 'beanie':
-      mesh(head, new THREE.SphereGeometry(0.117, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), hc, 0, 0.02, 0).scale.set(0.95, 1.2, 1);
-      mesh(head, cyl(0.113, 0.113, 0.04, 14), '#ffffff', 0, 0.035, 0);
-      mesh(head, sph(0.032), '#ffffff', 0, 0.17, 0);
+      mesh(head, new THREE.SphereGeometry(0.115, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2), hc, 0, 0.045, -0.004).scale.set(0.95, 1.15, 1);
+      mesh(head, cyl(0.114, 0.114, 0.04, 20), '#ffffff', 0, 0.054, -0.004).scale.set(0.96, 1, 1.01);
+      mesh(head, sph(0.032), '#ffffff', 0, 0.18, 0);
       break;
     case 'tophat':
       mesh(head, cyl(0.17, 0.17, 0.015, 18), hc, 0, 0.1, 0);

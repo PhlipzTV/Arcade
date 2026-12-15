@@ -3,13 +3,13 @@
 
 const FONT = '"Press Start 2P", monospace';
 // sichtbarer Ausschnitt der Welt (Meter)
-const VIEW = { x0: -64, x1: 64, z0: -18, z1: 46 };
+const VIEW = { x0: -60, x1: 60, z0: -16, z1: 66 };
 
 export function createMap(world) {
   const el = document.createElement('div');
   el.id = 'map';
   el.className = 'hidden';
-  el.innerHTML = '<canvas width="768" height="400"></canvas><p>M = Karte zu</p>';
+  el.innerHTML = '<canvas width="768" height="525"></canvas><p>M = Karte zu</p>';
   document.body.appendChild(el);
   const c = el.querySelector('canvas');
   const g = c.getContext('2d');
@@ -54,6 +54,7 @@ export function createMap(world) {
       g.strokeRect(x, y, w, h);
       g.shadowBlur = 0;
       const label = b.name === 'HOME' ? (home ? '🏠 HOME' : 'HOUSE 7') : b.name;
+      if (!b.name) continue;
       let size = b.name === 'NEON ALLEY' ? 12 : 7;
       g.font = `${size}px ${FONT}`;
       while (g.measureText(label).width > w + 6 && size > 5) { size--; g.font = `${size}px ${FONT}`; }

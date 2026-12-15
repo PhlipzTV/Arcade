@@ -196,6 +196,28 @@ const MODELS = {
     m.material = [edge, edge, edge, edge, card, edge];
     add(g, Box(0.12, 0.04, 0.06), M(0x111118, 0.5), 0, 0.02, -0.02);
   },
+  // Hoverboard: flaches Brett mit runden Enden, Neon-Kante und zwei leuchtenden Schwebe-Düsen (ca. 0,5 m lang, längs x)
+  hoverboard(g) {
+    const shape = new THREE.Shape();
+    const L = 0.25, W = 0.07;
+    shape.moveTo(-L + W, -W);
+    shape.lineTo(L - W, -W);
+    shape.absarc(L - W, 0, W, -Math.PI / 2, Math.PI / 2, false);
+    shape.lineTo(-L + W, W);
+    shape.absarc(-L + W, 0, W, Math.PI / 2, Math.PI * 1.5, false);
+    const deck = new THREE.ExtrudeGeometry(shape, { depth: 0.022, bevelEnabled: true, bevelThickness: 0.006, bevelSize: 0.006, bevelSegments: 2, curveSegments: 12 });
+    deck.rotateX(-Math.PI / 2);
+    add(g, deck, M(0x15131c, 0.35, 0.4), 0, 0.03, 0);
+    // Griff-Belag oben + Neon-Streifen
+    add(g, Box(0.3, 0.004, 0.09), M(0x0a0a0e, 0.9), 0, 0.06, 0);
+    for (const z of [-0.055, 0.055]) add(g, Box(0.4, 0.006, 0.008), M(0xff2d95, 0.4, 0, 1.2), 0, 0.058, z);
+    add(g, Box(0.05, 0.006, 0.09), M(0x2dffc4, 0.4, 0, 1.2), 0.17, 0.059, 0);
+    // Schwebe-Düsen unten
+    for (const x of [-0.15, 0.15]) {
+      add(g, Cyl(0.045, 0.05, 0.025, 20), M(0x2a2833, 0.3, 0.7), x, 0.017, 0);
+      add(g, Cyl(0.035, 0.035, 0.006, 20), M(0x00e1ff, 0.4, 0, 1.5), x, 0.003, 0);
+    }
+  },
   magnet(g) {
     add(g, Tor(0.09, 0.035, 12, 24, Math.PI), M(0xc4102b, 0.35, 0.3), 0, 0.2, 0, 0, 0, 0);
     for (const x of [-0.09, 0.09]) {

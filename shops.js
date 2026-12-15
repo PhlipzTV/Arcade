@@ -21,7 +21,7 @@
 //     'magnet'   Münz-Magnet: sammelt Münzen aus 2 m Entfernung ein – behält man für immer
 //
 // Sachen, die man nur einmal kauft und dann für immer hat:
-export const ONCE = ['collect', 'song', 'wear', 'pass', 'magnet'];
+export const ONCE = ['collect', 'song', 'wear', 'pass', 'magnet', 'hover'];
 export const isOnce = (it) => ONCE.includes(it.effect);
 
 export const SHOPS = [
@@ -126,6 +126,7 @@ export const SHOPS = [
     items: [
       { id: 'pass', name: 'ARCADE PASS', price: 15, desc: 'PRESS P = SEE YOUR STATUS', effect: 'pass' },
       { id: 'magnet', name: 'COIN MAGNET', price: 30, desc: 'GRAB COINS FROM 2M AWAY', effect: 'magnet' },
+      { id: 'hoverboard', name: 'HOVERBOARD', price: 100, desc: 'SCHWEBT · FAST DOPPELT SO SCHNELL · TASTE H', effect: 'hover' },
     ],
   },
 ];

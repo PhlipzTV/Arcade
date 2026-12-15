@@ -195,11 +195,15 @@ function shopkeeper(parent, cfg, z) {
 //  Ein Laden zum Reingehen. Vorderseite bei z = front, schaut nach -z (zur Arcade).
 //  Innen: Karo-Boden, Tapete, Regale links + rechts, Theke mit Verkäufer, Speisekarte.
 // ----------------------------------------------------------------------
-function buildShop(scene, solid, shop, x, front) {
+function buildShop(scene, solid, shop, fx, fz, nx, nz) {
   const D = SHOP_DEPTH, w = shop.w, h = shop.h, t = 0.2;
-  const g = group(scene, x, front + D / 2, Math.PI);        // gedreht: Vorderseite (lokal +z) zeigt nach -z
+  // (fx, fz) = Mitte der Vorderseite, (nx, nz) = wohin die Tür zeigt (immer genau eine Himmelsrichtung)
+  const rot = Math.atan2(nx, nz);
+  const cx = fx - nx * D / 2, cz0 = fz - nz * D / 2;
+  const g = group(scene, cx, cz0, rot);
+  const cos = Math.cos(rot), sin = Math.sin(rot);
   // lokale Koordinaten -> Welt
-  const toWorld = (lx, lz) => ({ x: x - lx, z: front + D / 2 - lz });
+  const toWorld = (lx, lz) => ({ x: cx + lx * cos + lz * sin, z: cz0 - lx * sin + lz * cos });
 
   const outside = basic(shade(shop.wall, 0.3));
   const inside = new THREE.MeshBasicMaterial({ map: wallpaperTex(shop) });
@@ -340,7 +344,7 @@ function buildShop(scene, solid, shop, x, front) {
   }
 
   return {
-    counter: { ...toWorld(0, cz + 0.55), nx: 0, nz: -1 },       // hier steht man zum Einkaufen
+    counter: { ...toWorld(0, cz + 0.55), nx, nz },       // hier steht man zum Einkaufen
     door: toWorld(0, D / 2 + 1.0),                            // vor der Tür (Lieferziel)
     inside: [toWorld(-w / 2 + 1.6, 3.2), toWorld(w / 2 - 1.6, 3.2)],   // Münz-Plätze drinnen
     mannequin,
@@ -527,30 +531,42 @@ export function buildTown(scene, solid, { FACADE, STREET_Z, HALL_HALF }) {
   const farWalk = STREET_Z + 4.5;
   const shopFront = STREET_Z + 5.6;
 
-  // --- Ladenzeile gegenüber (DINER genau gegenüber der Arcade-Tür, die anderen links + rechts daneben) ---
-  const gap = 1.2;
-  const mid = SHOPS.findIndex((sh) => sh.name === 'DINER');
-  const centers = [];
-  centers[mid] = 0;
-  for (let i = mid - 1; i >= 0; i--) centers[i] = centers[i + 1] - SHOPS[i + 1].w / 2 - gap - SHOPS[i].w / 2;
-  for (let i = mid + 1; i < SHOPS.length; i++) centers[i] = centers[i - 1] + SHOPS[i - 1].w / 2 + gap + SHOPS[i].w / 2;
-  for (const shop of SHOPS) {
-    const cx = centers[SHOPS.indexOf(shop)];
-    const info = buildShop(scene, solid, shop, cx, shopFront);
+  // --- Läden rund um einen kleinen Platz gegenüber der Arcade ---
+  // hinten am Platz: DINER (genau gegenüber der Arcade-Tür) mit zwei Nachbarn,
+  // links + rechts je zwei Läden, die zum Platz schauen, und drei Läden an der Straße daneben.
+  const PW = 32, PD = 22;                              // Platz: Breite (x) und Tiefe (z)
+  const plazaBack = shopFront + PD;
+  const byName = Object.fromEntries(SHOPS.map((sh) => [sh.name, sh]));
+  const layout = [
+    // [Laden, Vorderseite x, Vorderseite z, Blickrichtung x, z]
+    ['PIZZA', -10.1, plazaBack, 0, -1], ['DINER', 0, plazaBack, 0, -1], ['ICE CREAM', 10.1, plazaBack, 0, -1],
+    ['THREADS', -PW / 2, shopFront + 6, 1, 0], ['SUITS', -PW / 2, shopFront + 16.4, 1, 0],
+    ['TOYS', PW / 2, shopFront + 6, -1, 0], ['COMICS', PW / 2, shopFront + 16.4, -1, 0],
+    ['DONUTS', -31, shopFront, 0, -1], ['VINYL', -42, shopFront + 2.5, 0, -1],
+    ['GADGETS', 31.5, shopFront + 1.2, 0, -1],
+  ];
+  for (const [name, fx, fz, nx, nz] of layout) {
+    const shop = byName[name];
+    if (!shop) continue;
+    const info = buildShop(scene, solid, shop, fx, fz, nx, nz);
     spots.push({ id: 'shop', shop: shop.name, ...info.counter, label: `${shop.name} – einkaufen`, color: shop.sign, reach: 2.4 });
     targets.push({ name: shop.name, ...info.door });
-    if (SHOPS.indexOf(shop) % 3 === 0) coinSpots.push(info.inside[0]);   // in jedem 3. Laden liegt eine Münze
+    if (['THREADS', 'PIZZA', 'GADGETS', 'VINYL'].includes(name)) coinSpots.push(info.inside[0]);
     if (info.mannequin) mannequins.push(info.mannequin);
-    buildings.push({ name: shop.name, x: cx, z: shopFront + SHOP_DEPTH / 2, w: shop.w, d: SHOP_DEPTH, color: shop.sign });
+    const side = nx !== 0;
+    buildings.push({ name: shop.name, x: fx - nx * SHOP_DEPTH / 2, z: fz - nz * SHOP_DEPTH / 2, w: side ? SHOP_DEPTH : shop.w, d: side ? shop.w : SHOP_DEPTH, color: shop.sign });
   }
+  buildPlaza(scene, solid, shopFront, PW, PD);
+  buildings.push({ name: '', x: 0, z: shopFront + PD / 2, w: PW, d: PD, color: '#3a3550', flat: true });
+  coinSpots.push({ x: -6, z: shopFront + PD / 2 + 4 }, { x: 9, z: shopFront + 5 });
 
   // --- Nachbarn ---
   const bowl = buildBowling(scene, solid, -(HALL_HALF + 9.5), FACADE - 1);
   targets.push({ name: 'BOWLING', ...bowl.door });
   buildParking(scene, solid, HALL_HALF + 2.5, FACADE);
   targets.push({ name: 'PARKING LOT', x: HALL_HALF + 15, z: FACADE + 3 });
-  const h7 = buildHouse(scene, solid, -54, FACADE - 2, '#c98b6b', 7, true);     // deine Wohnung
-  const h12 = buildHouse(scene, solid, 54, FACADE - 2, '#7b9ec9', 12);
+  const h7 = buildHouse(scene, solid, -35, FACADE - 2, '#c98b6b', 7, true);     // deine Wohnung
+  const h12 = buildHouse(scene, solid, 41, FACADE - 2, '#7b9ec9', 12);
   targets.push({ name: 'HOUSE 7', ...h7.door }, { name: 'HOUSE 12', ...h12.door });
   spots.push({ id: 'home', x: h7.x, z: h7.z + h7.d / 2 + 0.2, nx: 0, nz: 1, label: 'Wohnung in HOUSE 7', color: '#ffd27a', reach: 2.4 });
   spots.push({ id: 'bowling', x: bowl.door.x, z: bowl.door.z - 1.0, nx: 0, nz: 1, label: 'BOWLING spielen', color: '#ff3b3b', reach: 3 });
@@ -572,14 +588,12 @@ export function buildTown(scene, solid, { FACADE, STREET_Z, HALL_HALF }) {
   }
 
   // --- Laternen auf beiden Gehwegen (auch bis zu den Wohnhäusern) ---
-  for (const lx of [-52, -38, -24, -10, 10, 24, 38, 52]) {
-    lamp(scene, solid, lx, STREET_Z - 4.2, 1);
-    lamp(scene, solid, lx + 7, STREET_Z + 4.2, -1);
-  }
+  for (const lx of [-52, -38, -24, -10, 10, 24, 38, 52]) lamp(scene, solid, lx, STREET_Z - 4.2, 1);
+  for (const lx of [-48, -36.5, -26, -12, 12, 26, 37, 52]) lamp(scene, solid, lx, STREET_Z + 4.2, -1);   // nicht vor Ladentüren
 
   // --- Bäume, Bänke, Kübel ---
   for (const tx of [-6.5, 6.5, -16, 16, -26, 30]) tree(scene, solid, tx, STREET_Z - 6.2, tx % 2 ? 1.1 : 1);
-  for (const tx of [-44, -31, 44, -62, 62]) tree(scene, solid, tx, STREET_Z - 6.2, 1.2);
+  for (const tx of [-44, -29, 44, 36, -62, 62]) tree(scene, solid, tx, STREET_Z - 6.2, 1.2);
   bench(scene, solid, -4.2, FACADE + 4.5, Math.PI / 2);
   bench(scene, solid, 4.2, FACADE + 4.5, -Math.PI / 2);
   planter(scene, solid, -2.4, FACADE + 0.7);
@@ -600,10 +614,53 @@ export function buildTown(scene, solid, { FACADE, STREET_Z, HALL_HALF }) {
   for (const [cx, cz, v] of [
     [9, STREET_Z - 4.6], [-20, STREET_Z - 4.6], [36, STREET_Z - 4.6],
     [-14, farWalk], [31, farWalk], [0, STREET_Z + 0.2],
-    [-19.9, FACADE + 2.5], [HALL_HALF + 14, FACADE - 9, 5], [-54, FACADE + 4], [47, farWalk, 5],
+    [-19.9, FACADE + 2.5], [HALL_HALF + 14, FACADE - 9, 5], [-35, FACADE + 4], [47, farWalk, 5],
   ]) coinSpots.push({ x: cx, z: cz, value: v || 1 });
 
   return { spots, targets, coinSpots, mannequins, buildings, home: h7 };
+}
+
+// Der Platz: Pflaster, Brunnen in der Mitte, Bäume, Bänke, Laternen
+function buildPlaza(scene, solid, z0, W, D) {
+  const tex = canvasTex(256, 256, (g) => {
+    g.fillStyle = '#1c1b26'; g.fillRect(0, 0, 256, 256);
+    for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) {
+      const o = (y % 2) * 16;
+      g.fillStyle = `rgba(255,255,255,${0.02 + ((x * 7 + y * 3) % 5) * 0.008})`;
+      g.fillRect(x * 32 + o + 2, y * 32 + 2, 28, 28);
+    }
+  });
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(W / 4, D / 4);
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(W, D), new THREE.MeshBasicMaterial({ map: tex }));
+  floor.rotation.x = -Math.PI / 2;
+  floor.position.set(0, 0.004, z0 + D / 2);
+  scene.add(floor);
+  const cz = z0 + D / 2 + 1;
+  // Brunnen: runder Rand, leuchtendes Wasser, Säule in der Mitte
+  const f = group(scene, 0, cz);
+  cyl(f, 2.6, 2.7, 0.55, basic(0x2a2836), [0, 0.27, 0], 32);
+  cyl(f, 2.35, 2.35, 0.05, basic(0x0b3a4a), [0, 0.5, 0], 32);
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(2.62, 0.04, 6, 48), basic(NEON.cyan));
+  ring.rotation.x = Math.PI / 2;
+  ring.position.y = 0.56;
+  f.add(ring);
+  cyl(f, 0.35, 0.45, 1.6, basic(0x2a2836), [0, 1.0, 0], 16);
+  cyl(f, 0.9, 0.3, 0.2, basic(0x2a2836), [0, 1.85, 0], 20);
+  cyl(f, 0.75, 0.75, 0.04, basic(0x1ad0ff), [0, 1.95, 0], 20);
+  const glow = glowSprite(NEON.cyan, 7, 0.25);
+  glow.position.y = 1.2;
+  f.add(glow);
+  solid(f);
+  // Bänke um den Brunnen
+  bench(scene, solid, -5, cz, Math.PI / 2);
+  bench(scene, solid, 5, cz, -Math.PI / 2);
+  // Bäume in Kübeln an den Ecken + Laternen
+  for (const [x, z] of [[-11, z0 + 2.6], [11, z0 + 2.6], [-12.5, z0 + 11.2], [12.5, z0 + 11.2]]) {
+    tree(scene, solid, x, z, 0.85);
+  }
+  lamp(scene, solid, -7.5, z0 + D - 3, 1);
+  lamp(scene, solid, 7.5, z0 + 6, -1);
 }
 
 // Parkplatz rechts neben der Arcade mit ein paar Autos

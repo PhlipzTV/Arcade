@@ -17,7 +17,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
-const CELL = 22;                                   // Gegend-Größe in Metern (für Sichtbarkeits-Test)
+const CELL = 36;                                   // Gegend-Größe in Metern (für Sichtbarkeits-Test)
 const LIGHT = new THREE.Vector3(0.3, 0.85, 0.43).normalize();
 
 function protectedObj(o) {
