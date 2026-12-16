@@ -92,7 +92,9 @@ Dann im Browser `http://localhost:3000` bzw. `http://localhost:8000` öffnen.
 ## Third Person (main.js)
 - `P` = wo du stehst (Augenhöhe 1,7). `aim` = unsichtbarer Blick-Punkt, den die Maus dreht (PointerLockControls hängt an `aim`, nicht an der Kamera).
 - `hero` = deine 3D-Figur, dreht sich in Laufrichtung, Laufanimation über `animateAvatar`.
-- `placeCamera()`: Kamera schräg hinter der Schulter (bis 3,2 m), rückt näher ran, wenn eine Wand im Weg ist; ganz nah wird die Figur ausgeblendet.
+- `placeCamera()`: Kamera schräg hinter der Schulter (bis 3,2 m), rückt näher ran, wenn eine Wand im Weg ist (sanft, nicht schlagartig); ganz nah wird die Figur ausgeblendet. Nur `camSolids` halten die Kamera auf – dünne Hindernisse (Laternenmast, Poller, < 0,6 m) nicht. Höchste Kamera-Höhe: `world.camCeiling(P)` (Halle 5,6, Laden/Wohnung 2,85, draußen 4,2).
+- Unsichtbare Hindernis-Kästen (`blocker` in town.js) haben eine echte Höhe (Baum-Zaun 0,5 m, Brunnen-Rand 0,6 m …), damit die Kamera nicht an Luft stößt.
+- **Esc** in einem Spiel/Laden/Schau-Regal schließt es und zeigt nur „Klicken zum Weiterlaufen“ (`showResumeHint`), nicht den Startbildschirm. Der Browser erlaubt das Maus-Fangen nach Esc erst nach einem Klick.
 
 ## Wohnung, Tagesbonus, Bowling
 - **HOUSE 7** (links draußen, neben der Bowling-Halle) kann man für 60 Münzen kaufen (`HOME_PRICE`, gehört dann zu `arcade-items` als `home`). Drinnen: Kleiderschrank, Regal mit deinen Preisen („MY PRIZES“), Bett (alle 5 Min. → neue Münzen überall, `arcade-sleep`), Fernseher. Gebaut in `buildApartment` (world.js), Haus in `buildHouse(..., open=true)` (town.js).
@@ -155,6 +157,7 @@ Dann im Browser `http://localhost:3000` bzw. `http://localhost:8000` öffnen.
 - [x] Neuer Stadt-Look draußen (townlook.js): echte 3D-Fassaden, Steinplatten, Asphalt mit Bordstein, Bäume mit Ästen, Gusseisen-Laternen, Stein-Brunnen, Himmel mit Verlauf; Häuser + Bowling passend; Halle innen bleibt Neon
 - [x] Licht in den Läden: wärmere, hellere Raumfarben, runde Deckenlampen mit Lichtschein am Boden, EINE echte Lampe springt in den Laden, in dem man gerade ist (`shopLight` in town.js)
 - [x] Tempo-Runde nach dem Stadt-Look: Licht-Zonen (Hallen-Lampen nur in der Halle, sonst EINE Laden- bzw. Wohnungs-Lampe, `setLightZone` in world.js, Shader werden vorab mit `prewarm` vorbereitet), Lambert statt Standard für große matte Flächen, Licht fest eingerechnet (bake.js), Blick-durch-die-Tür (portal.js), Boden zuletzt malen (`renderOrder`), Blätter je Gegend, weniger Anisotropie. Im Test etwa 2–2,5× schneller
+- [x] Kamera springt nicht mehr an unsichtbaren Kisten (Bäume, Laternen, Brunnen, Poller), Esc wirft nicht mehr aus dem Spiel
 - [ ] Idee: Stimmungen aus dem Prototyp ins Spiel (Regen mit nassem Boden, warmer Abend)
 
 ## Veröffentlichen

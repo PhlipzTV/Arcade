@@ -449,7 +449,7 @@ const LAMP = {
 // Laterne (townlook.js). armDir gibt es nicht mehr – die Laterne hängt jetzt oben am Mast.
 function lamp(scene, solid, x, z) {
   lampPost(scene, x, z);
-  blocker(scene, solid, x, z, 0.45, 0.45);
+  blocker(scene, solid, x, z, 0.45, 0.45, 4.6);   // dünner Mast: hält dich auf, aber nicht die Kamera
   const glow = glowSprite(0xffd9a0, 2.4, 0.75);
   glow.position.set(x, 4.4, z);
   scene.add(glow);
@@ -458,7 +458,8 @@ function lamp(scene, solid, x, z) {
 // Baum mit Ästen und Blättern, Eisenzaun ums Beet (der Zaun ist das Hindernis)
 function tree(scene, solid, x, z, s = 1, fence = 0.95) {
   tree3d(scene, x, z, s, fence);
-  blocker(scene, solid, x, z, fence ? fence * 2 : 0.5, fence ? fence * 2 : 0.5);
+  // nur so hoch wie der Zaun – sonst stößt die Kamera an eine unsichtbare 2-m-Kiste
+  blocker(scene, solid, x, z, fence ? fence * 2 : 0.5, fence ? fence * 2 : 0.5, fence ? 0.5 : 3);
 }
 
 function bench(scene, solid, x, z, rot) {
@@ -591,7 +592,8 @@ export function buildTown(scene, solid, { FACADE, STREET_Z, HALL_HALF }) {
     const want = r ? 9 : 0;
     shopLight.intensity += (want - shopLight.intensity) * 0.12;
   };
-  return { spots, targets, coinSpots, mannequins, buildings, home: h7, update, shopLight };
+  const inRoom = (p) => rooms.some((q) => Math.abs(p.x - q.x) < q.hw && Math.abs(p.z - q.z) < q.hd);
+  return { spots, targets, coinSpots, mannequins, buildings, home: h7, update, shopLight, inRoom };
 }
 
 // Der Platz: helle Steinplatten mit Randstein, Stein-Brunnen in der Mitte, Bäume, Bänke, Laternen, Poller
@@ -617,9 +619,11 @@ function buildPlaza(scene, solid, z0, W, D) {
   const K = 0.74;                                      // Brunnen etwas kleiner als im Entwurf
   const f = fountain(scene, 0, cz, K);
   const r = 4.26 * K;                                  // Außenrand
-  blocker(scene, solid, 0, cz, 2 * r, 2 * r * 0.55);   // rund: drei Kästen übereinander
-  blocker(scene, solid, 0, cz, 2 * r * 0.55, 2 * r);
-  blocker(scene, solid, 0, cz, 2 * r * 0.85, 2 * r * 0.85);
+  // rund: drei flache Kästen fürs Becken (so hoch wie der Rand) + einer für die Säule in der Mitte
+  blocker(scene, solid, 0, cz, 2 * r, 2 * r * 0.55, 0.6);
+  blocker(scene, solid, 0, cz, 2 * r * 0.55, 2 * r, 0.6);
+  blocker(scene, solid, 0, cz, 2 * r * 0.85, 2 * r * 0.85, 0.6);
+  blocker(scene, solid, 0, cz, 2 * 1.9 * K, 2 * 1.9 * K, 2.4);
   // Bänke um den Brunnen
   bench(scene, solid, -6.2, cz, Math.PI / 2);
   bench(scene, solid, 6.2, cz, -Math.PI / 2);
@@ -631,7 +635,7 @@ function buildPlaza(scene, solid, z0, W, D) {
   // Poller zur Straße hin (in der Mitte frei für den Zebrastreifen)
   for (const x of [-14, -11, -8, -5, 5, 8, 11, 14]) {
     bollard(scene, x, z0 + 0.45);
-    blocker(scene, solid, x, z0 + 0.45, 0.3, 0.3);
+    blocker(scene, solid, x, z0 + 0.45, 0.3, 0.3, 0.9);
   }
   return f;
 }

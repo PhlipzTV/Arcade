@@ -673,7 +673,24 @@ function drawComingSoon(g, machine, text = 'COMING SOON') {
   g.fillText('BUILD ME WITH CLAUDE CODE', W / 2, H / 2 + 70);
 }
 
+// Nach Esc: NICHT zurück zum Startbildschirm. Der Browser erlaubt das Maus-Fangen nach Esc
+// erst wieder nach einem Klick – darum nur ein kleiner Hinweis "Klicken zum Weiterlaufen".
+const resumeHint = document.createElement('button');
+resumeHint.id = 'resume-hint';
+resumeHint.className = 'hidden';
+resumeHint.textContent = 'Klicken zum Weiterlaufen';
+document.body.appendChild(resumeHint);
+resumeHint.addEventListener('click', () => { hideResumeHint(); resumeWalking?.(); });
+function showResumeHint() {
+  if (TOUCH) { resumeWalking?.(); return; }      // Handy braucht kein Maus-Fangen
+  startScreen.classList.add('hidden');
+  hud.classList.remove('hidden');
+  resumeHint.classList.remove('hidden');
+}
+function hideResumeHint() { resumeHint.classList.add('hidden'); }
+
 function showPause() {
+  hideResumeHint();
   closeMap();
   startScreen.classList.remove('hidden');
   enterBtn.textContent = '▶ Weiter';
@@ -684,12 +701,11 @@ if (TOUCH) closeBtn.textContent = '✕ Schließen';
 // Der Browser verweigert das Maus-Fangen kurz nach Esc (ca. 1 s) → Hinweis statt stillem Nichts
 document.addEventListener('pointerlockerror', () => {
   if (inGame) return;
-  showPause();
-  toast('Kurz warten und nochmal auf „Weiter“ klicken', '#00e5ff', 2200);
+  showResumeHint();
 });
 setupGameTouch();
 window.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && inGame) closeGame(false);
+  if (e.key === 'Escape' && inGame) { closeGame(false, true); showResumeHint(); }
 });
 
 // ======================================================================
@@ -858,6 +874,7 @@ async function init3D() {
     showPause();
   });
   controls.addEventListener('lock', () => {
+    hideResumeHint();
     startScreen.classList.add('hidden');
     // (kein Fadenkreuz in Third Person – es läge sonst auf dem Kopf der Figur)
     hud.classList.remove('hidden');
@@ -1278,27 +1295,33 @@ async function init3D() {
   const camDir = new THREE.Vector3();
   const camTry = new THREE.Vector3();
   let camDist = CAM_DIST;
+  let shoulder = 0.45;
+  // Nur große Dinge halten die Kamera auf (Wände, Theken, Automaten …).
+  // Dünne Sachen wie Laternenmasten oder Poller nicht – sonst springt die Kamera beim Vorbeilaufen.
+  const camSolids = solids.filter((b) => (b.max.x - b.min.x) > 0.6 || (b.max.z - b.min.z) > 0.6);
   function camBlocked(p) {
-    const m = 0.18;
-    return solids.some((b) =>
+    const m = 0.15;
+    return camSolids.some((b) =>
       p.x > b.min.x - m && p.x < b.max.x + m && p.y > b.min.y - m && p.y < b.max.y + m &&
       p.z > b.min.z - m && p.z < b.max.z + m);
   }
   function placeCamera() {
     camDir.set(0, 0, -1).applyQuaternion(aim.quaternion);
-    // über die rechte Schulter schauen (wenn da keine Wand ist)
+    // über die rechte Schulter schauen (wenn da keine Wand ist) – sanft hin und her, nicht springen
     const sx = -camDir.z, sz = camDir.x, sl = Math.hypot(sx, sz) || 1;
     camTarget.set(P.x + (sx / sl) * 0.45, 1.6, P.z + (sz / sl) * 0.45);
+    shoulder += ((camBlocked(camTarget) ? 0 : 0.45) - shoulder) * 0.15;
+    camTarget.set(P.x + (sx / sl) * shoulder, 1.6, P.z + (sz / sl) * shoulder);
     if (camBlocked(camTarget)) camTarget.set(P.x, 1.6, P.z);
-    const maxY = insideHall(P) ? 5.6 : 2.85;       // Laden-/Wohnungsdecke ist niedriger (3,2 m)
+    const maxY = world.camCeiling(P);              // Halle hoch, Laden/Wohnung niedrig, draußen offen
     let want = 0.35;
     for (let d = 0.35; d <= CAM_DIST; d += 0.1) {
       camTry.copy(camTarget).addScaledVector(camDir, -d);
       if (camTry.y > maxY || camTry.y < 0.35 || camBlocked(camTry)) break;
       want = d;
     }
-    // sanft zurück, schnell nach vorne (damit man nie durch Wände guckt)
-    camDist = want < camDist ? want : camDist + (want - camDist) * 0.08;
+    // sanft zurück, zügig (aber nicht schlagartig) nach vorne – so springt das Bild nicht
+    camDist = want < camDist ? Math.max(want, camDist + (want - camDist) * 0.45) : camDist + (want - camDist) * 0.08;
     camera.position.copy(camTarget).addScaledVector(camDir, -camDist);
     camera.lookAt(camTarget.x + camDir.x, camTarget.y + camDir.y, camTarget.z + camDir.z);
     hero.visible = camDist > 0.8;                  // ganz nah: Figur ausblenden

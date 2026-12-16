@@ -767,3 +767,13 @@ body.touch #showcase .sc-help { display: none; }
 }
 #chat-btn.hidden { display: none; }
 body.touch #chat { top: calc(68px + env(safe-area-inset-top)); bottom: auto; left: calc(12px + env(safe-area-inset-left)); font-size: 14px; }
+
+/* nach Esc aus einem Spiel/Laden: kleiner Hinweis statt Startbildschirm */
+#resume-hint {
+  position: fixed; inset: 0; z-index: 25;
+  display: flex; align-items: center; justify-content: center;
+  border: 0; background: rgba(7, 4, 15, 0.35); cursor: pointer;
+  color: #fff; font: 700 20px 'Rajdhani', 'Inter', sans-serif; letter-spacing: 0.12em; text-transform: uppercase;
+  text-shadow: 0 0 12px #ff2d95;
+}
+#resume-hint.hidden { display: none; }

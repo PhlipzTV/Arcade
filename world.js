@@ -270,7 +270,9 @@ export function buildWorld(scene, renderer) {
     buildings: [{ name: 'NEON ALLEY', x: 0, z: 0, w: HALL.w + 2 * HALL.wall, d: HALL.d + 2 * HALL.wall, color: '#ff2d95' }, ...town.buildings],
     streetZ: STREET_Z,
   };
-  return { colliders, pulse, spots, update, prewarm, fame, insideHall, fx, map, targets: town.targets, mannequins: town.mannequins, homeDoor: home.door };
+  // wie hoch darf die Kamera hier höchstens? (Halle 6 m, Läden/Wohnung 3,2 m, draußen offen)
+  const camCeiling = (p) => insideHall(p) ? 5.6 : (town.inRoom(p) || home.inside(p)) ? 2.85 : 4.2;
+  return { colliders, pulse, spots, update, prewarm, camCeiling, fame, insideHall, fx, map, targets: town.targets, mannequins: town.mannequins, homeDoor: home.door };
 }
 
 const xz = (p) => ({ x: p.x, z: p.z });
