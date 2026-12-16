@@ -6,6 +6,7 @@ import {
   FONT, NEON, std, basic, glassMat, box, cyl, ball, group, canvasTex, neonText, neonSignTex, boardTex, row, plane, buildCar,
 } from './build.js';
 import { buildTown } from './town.js';
+import { initLook, GROUND, worldUV, skyDome, surf } from './townlook.js';
 import { itemModel } from './items3d.js';
 import { createCoins, createBeacon, glowSprite } from './money.js';
 
@@ -19,6 +20,7 @@ const FACADE = FRONT + HALL.wall;              // Außenseite der Vorderwand
 export const SPAWN = { x: 0, z: FACADE + 7 };  // Startpunkt: draußen vor der Tür
 export const WORLD_LIMIT = 90;                 // so weit kann man draußen laufen
 const SKY = 0x07071a;                          // Nachthimmel
+const FOG = 0x0d1532;                          // Dunst am Horizont (passt zum Himmel-Verlauf)
 const STREET_Z = FACADE + 14;                  // Mitte der Straße
 
 // Gewinne an der Preis-Theke (Preis in Tickets) – auch für main.js
@@ -96,6 +98,7 @@ export function buildWorld(scene, renderer) {
     return obj;
   };
 
+  initLook(renderer);              // Oberflächen + Materialien für draußen (townlook.js)
   buildOutside(scene, aniso);
   buildHall(scene, aniso, pulse, solid);
   buildReception(scene, solid);
@@ -190,6 +193,7 @@ export function buildWorld(scene, renderer) {
     dance.update(t, dt, state);
     jukebox.update(t, state);
     cars.update(dt);
+    town.update(t);
     beacon.update(t);
     disco.update(t, dt, state);
     vibe.update(t, state.party);
@@ -255,9 +259,9 @@ export function insideHall(pos) {
 // ======================================================================
 function buildOutside(scene, aniso) {
   scene.background = new THREE.Color(SKY);
-  scene.fog = new THREE.Fog(SKY, 30, 150);
-  // Himmelslicht (oben bläulich, unten dunkel) + Mondlicht: gibt Figuren und Automaten Form.
-  // Kostet kaum etwas – die Wände/Häuser sind sowieso "gebacken" (bake.js).
+  scene.fog = new THREE.Fog(FOG, 35, 170);
+  const sky = skyDome(scene);           // Himmel mit Farbverlauf (oben fast schwarz, am Horizont blau)
+  // Himmelslicht (oben bläulich, unten dunkel) + Mondlicht: gibt Figuren, Automaten und Hauswänden Form.
   // Himmel kühl-bläulich, vom Boden kommt etwas warmes Laternenlicht zurück (wirkt natürlicher auf Haut)
   scene.add(new THREE.HemisphereLight(0x95a3cc, 0x3a2a24, 1.15));
   const moonLight = new THREE.DirectionalLight(0xd6deff, 0.95);
@@ -266,64 +270,54 @@ function buildOutside(scene, aniso) {
 
   // Sterne (feste Punkte am Himmel, ohne Nebel)
   const starPos = [];
-  for (let i = 0; i < 700; i++) {
+  for (let i = 0; i < 900; i++) {
     const a = Math.random() * Math.PI * 2;
-    const up = 0.08 + Math.random() * 0.92;
-    const r = 220;
+    const up = 0.1 + Math.pow(Math.random(), 0.7) * 0.9;
+    const r = 185;
     starPos.push(Math.cos(a) * r * Math.sqrt(1 - up * up), up * r, Math.sin(a) * r * Math.sqrt(1 - up * up));
   }
   const starGeo = new THREE.BufferGeometry();
   starGeo.setAttribute('position', new THREE.Float32BufferAttribute(starPos, 3));
-  scene.add(new THREE.Points(starGeo, new THREE.PointsMaterial({ color: 0xffffff, size: 1.6, sizeAttenuation: false, fog: false })));
+  const stars = new THREE.Points(starGeo, new THREE.PointsMaterial({ color: 0xffffff, size: 1.6, sizeAttenuation: false, fog: false }));
+  stars.frustumCulled = false;
+  sky.add(stars);
   // Mond mit Schein
-  const moon = new THREE.Mesh(new THREE.SphereGeometry(7, 24, 16), new THREE.MeshBasicMaterial({ color: 0xfff4d6, fog: false }));
-  moon.position.set(-70, 85, -150);
-  scene.add(moon);
-  const moonGlow = glowSprite(0xbfd4ff, 60, 0.35);
+  const moon = new THREE.Mesh(new THREE.SphereGeometry(6, 24, 16), new THREE.MeshBasicMaterial({ color: 0xeef2ff, fog: false }));
+  moon.position.set(-60, 95, -130);
+  sky.add(moon);
+  const moonGlow = glowSprite(0xbfd4ff, 60, 0.3);
   moonGlow.material.fog = false;
   moonGlow.position.copy(moon.position);
-  scene.add(moonGlow);
+  sky.add(moonGlow);
 
-  // Boden mit ganz feinem Raster, damit man beim Laufen merkt, dass man sich bewegt
-  const gridTex = canvasTex(256, 256, (g) => {
-    g.fillStyle = '#0f0f1e';
-    g.fillRect(0, 0, 256, 256);
-    g.fillStyle = '#1b1b33';
-    g.fillRect(0, 0, 256, 3);
-    g.fillRect(0, 0, 3, 256);
-  });
-  gridTex.wrapS = gridTex.wrapT = THREE.RepeatWrapping;
-  gridTex.repeat.set(100, 100);
-  gridTex.anisotropy = aniso;
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), new THREE.MeshBasicMaterial({ map: gridTex }));
-  ground.rotation.x = -Math.PI / 2;
-  ground.position.y = -0.02;
-  scene.add(ground);
-
-  // Straße
-  const roadTex = canvasTex(512, 256, (g, w, h) => {
-    g.fillStyle = '#18181f';
-    g.fillRect(0, 0, w, h);
-    g.fillStyle = '#9a9aa6';
-    g.fillRect(0, 12, w, 8);
-    g.fillRect(0, h - 20, w, 8);
-    g.fillStyle = '#c9a400';
-    g.fillRect(0, h / 2 - 5, w / 2, 10);
-  });
-  roadTex.wrapS = THREE.RepeatWrapping;
-  roadTex.repeat.set(40, 1);
-  roadTex.anisotropy = aniso;
-  const road = new THREE.Mesh(new THREE.PlaneGeometry(400, 7), new THREE.MeshBasicMaterial({ map: roadTex }));
-  road.rotation.x = -Math.PI / 2;
-  road.position.set(0, 0, STREET_Z);
-  scene.add(road);
-
-  // Gehwege links und rechts der Straße
-  for (const dz of [-4.5, 4.5]) {
-    const walk = new THREE.Mesh(new THREE.PlaneGeometry(400, 2), basic(0x262632));
-    walk.rotation.x = -Math.PI / 2;
-    walk.position.set(0, -0.01, STREET_Z + dz);
-    scene.add(walk);
+  // Boden überall: Steinplatten (townlook.js), wie ein Gehweg
+  const flat = (mat, w, d, x, z, y, s) => {
+    const g = new THREE.PlaneGeometry(w, d);
+    g.rotateX(-Math.PI / 2);
+    g.translate(x, y, z);
+    worldUV(g, s);
+    const m = new THREE.Mesh(g, mat);
+    scene.add(m);
+    return m;
+  };
+  flat(GROUND.sidewalk, 400, 400, 0, 0, -0.02, GROUND.flagS);
+  // Straße: Asphalt, Bordsteine, gelbe Mittellinie
+  flat(GROUND.asphalt, 400, 7, 0, STREET_Z, 0, GROUND.asphS);
+  const curbs = [];
+  for (const dz of [-3.5, 3.5]) {
+    const c = new THREE.BoxGeometry(400, 0.1, 0.3);
+    c.translate(0, 0.03, STREET_Z + dz);
+    worldUV(c, GROUND.stoneS);
+    curbs.push(c);
+  }
+  curbs.forEach((c) => scene.add(new THREE.Mesh(c, GROUND.curb)));
+  const lineMat = new THREE.MeshLambertMaterial({ color: 0xa8862e });
+  for (let x = -198; x < 198; x += 4) {
+    if (Math.abs(x) < 3) continue;                  // Zebrastreifen
+    const s = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 0.12), lineMat);
+    s.rotation.x = -Math.PI / 2;
+    s.position.set(x, 0.004, STREET_Z);
+    scene.add(s);
   }
 
   // Teppich vom Gehweg bis zur Tür
@@ -364,12 +358,16 @@ function buildHall(scene, aniso, pulse, solid) {
 
   // Wände: innen dunkel-lila, außen etwas heller
   const inMat = std(0x1a1030, { roughness: 0.85 });
-  const outMat = std(0x2b1f4a, { roughness: 0.8, emissive: 0x150c28 });
+  const outMat = surf('plaster', 0x5e4c86);       // außen: Putz (townlook.js), lila gestrichen
   // Reihenfolge der Seiten eines Kastens: +x, -x, +y, -y, +z, -z
   const wallBox = (size, pos, innerSide) => {
     const mats = Array(6).fill(outMat);
     mats[innerSide] = inMat;
-    const m = new THREE.Mesh(new THREE.BoxGeometry(...size), mats);
+    const geo = new THREE.BoxGeometry(...size);
+    geo.translate(...pos);
+    worldUV(geo, 0.35, innerSide);
+    geo.translate(-pos[0], -pos[1], -pos[2]);
+    const m = new THREE.Mesh(geo, mats);
     m.position.set(...pos);
     scene.add(m);
     return m;

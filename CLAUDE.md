@@ -47,6 +47,8 @@ Dann im Browser `http://localhost:3000` bzw. `http://localhost:8000` öffnen.
 | `bake.js` | **Leistung**: klebt nach dem Aufbau alle Teile, die sich nie bewegen, zu wenigen großen Teilen zusammen (pro Material + 36-m-Gegend) und gibt einfarbigen Flächen eine feste Schattierung. Was sich bewegt, wird per Probe-Abspielen erkannt. Von Hand schützen: `obj.userData.dynamic = true`, `mat.userData.live = true` (Material ändert sich später); Figuren (`userData.rig`) bleiben einzeln, außer `userData.bakeable` (Verkäufer). |
 | `items3d.js` | `itemModel(artikel)`: echte kleine 3D-Modelle für alle Artikel (Essen, Spielzeug, Comics, Platten, Klamotten, Preise, geheime Preise) – benutzt in Läden-Regalen, Preis-Theke, Greifautomat, Wohnungs-Regal und im Schau-Regal |
 | `showcase.js` | **Schau-Regal**: eigener kleiner 3D-Raum mit Sockeln; ◀ ▶ / A D / Wischen fährt von Artikel zu Artikel, Leertaste/Knopf = kaufen/anziehen. Klamotten an einer Puppe zum Anprobieren. Benutzt für alle Läden, Preis-Theke, Kleiderschrank, Regal „MY PRIZES“ |
+| `townlook.js` | **Stadt-Look draußen** (aus `prototyp/platz-nacht.html` übernommen): selbst gemalte Oberflächen (Backstein, Putz, Stein, Schiefer, Steinplatten, Asphalt), `shopFacade()` = echte 3D-Fassade mit tiefen Fenstern, Gesimsen, Schaufenstern aus Glas, Markise und Neonschild (Tür bleibt offen = begehbar), verzweigte Bäume (alle Blätter in einem Teil, `finishLeaves`), Gusseisen-Laternen mit weichem Lichtkegel, Parkbank, Poller, Stein-Brunnen mit Wasser + Sprühnebel, Himmel mit Farbverlauf (wandert mit der Kamera). `initLook(renderer)` zuerst aufrufen. `LITE` = Handy/Tablet: kleinere Bilder, einfacheres Material, weniger Blätter. Wie jeder Laden aussieht: `STYLE` oben in town.js |
+| `prototyp/platz-nacht.html` | Eigenständige Test-Szene vom Platz (Stimmungen Klar/Abend/Regen, Glow) – Vorlage für den Stadt-Look |
 | `build.js` | Kleine Bau-Helfer (Kasten, Zylinder, Leuchtschrift, Bild, Auto), benutzt von world.js und town.js |
 | `music.js` | Chiptune-Jukebox: Songs werden live per Web Audio erzeugt (3 Songs gesperrt – Schallplatten im VINYL-Laden) |
 | `machines.js` | Liste aller Automaten (Titel, Farbe, welches Spiel) + `PROP_GAMES` (Greifautomat, Air-Hockey) |
@@ -148,6 +150,9 @@ Dann im Browser `http://localhost:3000` bzw. `http://localhost:8000` öffnen.
 - [x] Natürlicheres Licht (weiche Lichtkegel/-flecken an Laternen und Ladentüren, neutrales Mondlicht); Haare: unter Cap/Mütze nur Hinterkopf, unter Zylinder/Krone/Kochmütze bleiben die Haare
 - [x] Online-Lobby gebaut (net.js + server/) – öffentlicher Raum „main“ oder eigener Raum-Code auf dem Startbildschirm. Muss noch zu Cloudflare hochgeladen und `LOBBY_URL` eingetragen werden
 - [ ] Gemeinsame Bestenliste (könnte im selben Cloudflare-Server laufen)
+- [x] Bugfix-Runde: CLAW zog jede Sekunde Münzen ab, Pause-Knopf auf dem Handy nicht antippbar, Spül-Job blitzte kurz die Pause auf
+- [x] Neuer Stadt-Look draußen (townlook.js): echte 3D-Fassaden, Steinplatten, Asphalt mit Bordstein, Bäume mit Ästen, Gusseisen-Laternen, Stein-Brunnen, Himmel mit Verlauf; Häuser + Bowling passend; Halle innen bleibt Neon
+- [ ] Idee: Stimmungen aus dem Prototyp ins Spiel (Regen mit nassem Boden, warmer Abend)
 
 ## Veröffentlichen
 Cloudflare Pages (kostenlos): Ordner hochladen oder GitHub-Repo verbinden, kein Build-Befehl, Ausgabeordner = `/`.
