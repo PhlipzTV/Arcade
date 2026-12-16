@@ -51,6 +51,8 @@ Dann im Browser `http://localhost:3000` bzw. `http://localhost:8000` öffnen.
 | `music.js` | Chiptune-Jukebox: Songs werden live per Web Audio erzeugt (3 Songs gesperrt – Schallplatten im VINYL-Laden) |
 | `machines.js` | Liste aller Automaten (Titel, Farbe, welches Spiel) + `PROP_GAMES` (Greifautomat, Air-Hockey) |
 | `games/*.js` | Die Minispiele, eins pro Datei (`bowling.js` = Bowling-Bahn draußen) |
+| `net.js` | **Online-Lobby** (Spiel-Seite): andere Spieler als Figuren mit Namensschild, weiches Hinterherziehen, Chat (Enter/T, Handy: Sprechblasen-Knopf), Emotes (Tasten 1–6: HI, TANZ, JUMP, ♥, HAHA, GG), Sprechblasen über den Köpfen. `LOBBY_URL` oben in der Datei = Server-Adresse (leer = Online aus, Felder bleiben versteckt). Zum Testen: `?lobby=ws://localhost:8787/ws` an die Adresse hängen |
+| `server/lobby.js` + `server/wrangler.toml` | **Lobby-Server** bei Cloudflare (Worker `neon-alley-lobby` + Durable Object `Lobby`, ein Objekt pro Raum). Reicht nur Name, Outfit, Hoverboard, Position, Chat und Emotes weiter – Münzen/Tickets bleiben lokal. Max. 16 pro Raum, Namen ≤ 16 Zeichen, Chat ≤ 80, Spam-Bremse. Lokal testen: `cd server && npx wrangler dev`; hochladen: `npx wrangler deploy` |
 
 ## Neues Minispiel hinzufügen
 1. Neue Datei `games/<name>.js` mit genau dieser Form:
@@ -143,7 +145,9 @@ Dann im Browser `http://localhost:3000` bzw. `http://localhost:8000` öffnen.
 - [x] Design 2.0 (Cyberpunk-Nacht), neue Automaten, Schau-Regal zum Ansehen vor dem Kauf, geheime Preise, 3D-Modelle statt flacher Bilder, Verkleben für mehr Tempo (Halle ca. 560 statt 1200 Zeichen-Aufträge), Sprinten entfernt
 - [x] Online auf GitHub Pages: https://phlipztv.github.io/Arcade/
 - [x] Neue Spielfigur (runde Glieder ohne Kugel-Gelenke, Schultern, Augen mit Iris, Haare mit Pony, Sneaker), Stadt als Platz statt langer Straße, Hoverboard, langsameres Grundtempo
-- [ ] Online-Lobby (mehrere Spieler gleichzeitig) – braucht einen Dienst wie Firebase/Supabase
+- [x] Natürlicheres Licht (weiche Lichtkegel/-flecken an Laternen und Ladentüren, neutrales Mondlicht); Haare: unter Cap/Mütze nur Hinterkopf, unter Zylinder/Krone/Kochmütze bleiben die Haare
+- [x] Online-Lobby gebaut (net.js + server/) – öffentlicher Raum „main“ oder eigener Raum-Code auf dem Startbildschirm. Muss noch zu Cloudflare hochgeladen und `LOBBY_URL` eingetragen werden
+- [ ] Gemeinsame Bestenliste (könnte im selben Cloudflare-Server laufen)
 
 ## Veröffentlichen
 Cloudflare Pages (kostenlos): Ordner hochladen oder GitHub-Repo verbinden, kein Build-Befehl, Ausgabeordner = `/`.

@@ -10,6 +10,7 @@ import { createMap } from './map.js';
 import { bakeStatic } from './bake.js';
 import { createShowcase } from './showcase.js';
 import { itemModel } from './items3d.js';
+import { createOnline, lobbyUrl, EMOTES } from './net.js';
 
 // ======================================================================
 //  Einstellungen
@@ -775,6 +776,33 @@ async function init3D() {
   };
   if (load('arcade-hover', false) && owned.has('hoverboard')) { hovering = true; board.visible = true; }
   hoverBtn.addEventListener('click', () => setHover(!hovering));
+
+  // ---------- Online-Lobby (net.js): andere Spieler, Chat, Emotes ----------
+  const online = createOnline({ scene, hero, boardModel, toast, chatEl: $('chat') });
+  const nameInput = $('player-name'), roomInput = $('player-room'), chatBtn = $('chat-btn');
+  if (lobbyUrl) {
+    $('online-form').classList.remove('hidden');
+    $('chat').classList.remove('hidden');
+    chatBtn.classList.remove('hidden');
+    nameInput.value = load('arcade-name', 'GAST-' + Math.floor(100 + Math.random() * 900));
+    roomInput.value = load('arcade-room', '');
+    // Tippen in den Feldern soll nicht das Spiel steuern
+    [nameInput, roomInput].forEach((el) => {
+      el.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') enterBtn.click(); });
+      el.addEventListener('keyup', (e) => e.stopPropagation());
+    });
+  }
+  chatBtn.addEventListener('click', () => (online.chatOpen ? online.closeChat() : online.openChat()));
+  function goOnline() {
+    if (!lobbyUrl) return;
+    const name = nameInput.value.replace(/[<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 16) || 'GAST';
+    const room = roomInput.value.trim().toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 24);
+    nameInput.value = name;
+    roomInput.value = room;
+    save('arcade-name', name);
+    save('arcade-room', room);
+    online.connect(name, room || 'main', outfit, hovering);
+  }
   let heroYaw = Math.PI;                        // Blickrichtung der Figur (π = zur Halle)
   let walkPhase = 0, walkAmt = 0;
 
@@ -797,6 +825,7 @@ async function init3D() {
       document.documentElement.requestFullscreen?.({ navigationUI: 'hide' })?.catch(() => {});
     }
     resumeWalking();
+    goOnline();
     // beim allerersten Mal kurz erklären, wie das mit dem Geld läuft
     if (!load('arcade-money-intro', false)) {
       save('arcade-money-intro', true);
@@ -825,6 +854,7 @@ async function init3D() {
   });
   controls.addEventListener('unlock', () => {
     promptEl.classList.add('hidden');
+    online.closeChat();
     for (const k in keys) keys[k] = false;
     if (!inGame) showPause();
   });
@@ -1134,6 +1164,10 @@ async function init3D() {
     if (e.code === 'KeyI' && controls.isLocked && !e.ctrlKey) openWardrobe();
     if (e.code === 'KeyH' && controls.isLocked && owned.has('hoverboard')) setHover(!hovering);
     if (e.code === 'KeyM' && (controls.isLocked || touchActive)) map.toggle();
+    // Online: Enter/T = Chat, 1–6 = Emotes
+    if ((e.code === 'Enter' || e.code === 'KeyT') && controls.isLocked && online.openChat()) { e.preventDefault(); keys[e.code] = false; }
+    const em = controls.isLocked && online.online && EMOTES.find((x) => 'Digit' + x.key === e.code);
+    if (em) online.emote(em.id);
     // Geheimcode auch direkt in der Halle: ↑↑↓↓←→←→ B A
     if (controls.isLocked) {
       konami = e.code === KONAMI[konami] ? konami + 1 : (e.code === KONAMI[0] ? 1 : 0);
@@ -1401,6 +1435,8 @@ async function init3D() {
       boardGlow.material.opacity = 0.45 + Math.sin(t * 6) * 0.1;
       boardGlow.position.y = 0.03 - hero.position.y;          // Leuchten bleibt knapp über dem Boden
     } else animateAvatar(hero, walkPhase, walkAmt);
+    hero.position.y += online.poseSelf(performance.now());
+    online.update(dt, { x: P.x, z: P.z, yaw: heroYaw, walk: walkAmt, outfit, hover: hovering });
     placeCamera();
     map.draw({ player: P, yaw: heroYaw, job: job?.target, home: owned.has('home') });
 

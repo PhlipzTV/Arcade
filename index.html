@@ -32,8 +32,12 @@
     <div class="title-small">ARCADE · CITY · NIGHT</div>
     <h1>NEON <span>ALLEY</span></h1>
     <p class="sub">Spielhalle bei Nacht</p>
+    <div id="online-form" class="hidden">
+      <label>DEIN NAME <input id="player-name" maxlength="16" autocomplete="off" spellcheck="false" placeholder="NAME"></label>
+      <label>RAUM <input id="player-room" maxlength="24" autocomplete="off" spellcheck="false" placeholder="ÖFFENTLICH"></label>
+    </div>
     <button id="enter">Eintreten</button>
-    <p class="controls" id="controls-hint"><kbd>WASD</kbd> laufen <kbd>Maus</kbd> umsehen <kbd>E</kbd> benutzen <kbd>M</kbd> Karte <kbd>I</kbd> Kleiderschrank <kbd>P</kbd> Status <kbd>Esc</kbd> Pause</p>
+    <p class="controls" id="controls-hint"><kbd>WASD</kbd> laufen <kbd>Maus</kbd> umsehen <kbd>E</kbd> benutzen <kbd>M</kbd> Karte <kbd>I</kbd> Kleiderschrank <kbd>P</kbd> Status <kbd>Enter</kbd> Chat <kbd>1</kbd>–<kbd>6</kbd> Emotes <kbd>Esc</kbd> Pause</p>
     <p id="webgl-error" class="hidden">Dein Browser kann kein 3D starten. Hier sind die Automaten als Liste:</p>
     <div id="fallback-list" class="hidden"></div>
   </div>
@@ -43,12 +47,23 @@
   <div id="hud" class="hidden"></div>
   <div id="toast" class="hidden"></div>
 
+  <!-- Online-Lobby: wer ist da, Chat, Emotes (net.js) -->
+  <div id="chat" class="hidden">
+    <div class="chat-badge"></div>
+    <div class="chat-log"></div>
+    <div class="chat-bar hidden">
+      <input maxlength="80" autocomplete="off" placeholder="Nachricht … Enter = senden">
+      <div class="chat-emotes"></div>
+    </div>
+  </div>
+
   <!-- Handy-Steuerung -->
   <div id="touch-ui" class="hidden">
     <button id="pause-btn" aria-label="Pause"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5v14M15 5v14"/></svg></button>
     <button id="pass-btn" class="hidden" aria-label="Mein Status"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="11" r="2"/><path d="M6 16c.8-1.6 2-2.2 3-2.2s2.2.6 3 2.2M14 10h4M14 13h3"/></svg></button>
     <button id="wardrobe-btn" class="hidden" aria-label="Kleiderschrank"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 7a2 2 0 1 1 2-2M12 7v1.5L3 15.5a1 1 0 0 0 .6 1.8h16.8a1 1 0 0 0 .6-1.8L12 8.5"/></svg></button>
     <button id="hover-btn" class="hidden" aria-label="Hoverboard"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="10" width="19" height="4" rx="2"/><path d="M7 17.5h2M15 17.5h2"/></svg></button>
+    <button id="chat-btn" class="hidden" aria-label="Chat"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v11H9l-5 4z"/><path d="M8 9.5h8M8 12.5h5"/></svg></button>
     <button id="map-btn" aria-label="Karte"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2zM9 4v14M15 6v14"/></svg></button>
     <div class="touch-help">◀ ziehen = laufen &nbsp;·&nbsp; wischen = umsehen ▶</div>
   </div>
