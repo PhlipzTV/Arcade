@@ -165,22 +165,25 @@ export function dressAvatar(root, outfit) {
   nose.rotation.x = 0.35;
   mesh(head, bx(0.036, 0.007, 0.01), shade(SKIN, 0.62), 0, -0.052, 0.092);    // Mund
 
-  // Haare (unter einer Mütze nur ein bisschen)
+  // Haare. Mütze + Cap liegen eng am Kopf → oben keine Haare, nur hinten + Koteletten.
+  // Zylinder, Krone, Kochmütze, Kopfhörer sitzen AUF den Haaren → Frisur bleibt ganz.
   if (L.hair !== 'bald') {
     const HC = L.hairColor;
-    if (!hat || hat.look === 'headphones') {                                               // Haar-Kappe oben (unter Mützen weg)
-      const hair = mesh(head, new THREE.SphereGeometry(0.113, 14, 7, 0, Math.PI * 2, 0, Math.PI * 0.52), HC, 0, 0.014, -0.008);
-      hair.scale.set(0.94, 1.12, 1.03);
-      hair.rotation.x = -0.24;
+    const tight = hat?.look === 'cap' || hat?.look === 'beanie';
+    if (!tight) {
+      const top = mesh(head, new THREE.SphereGeometry(0.113, 14, 7, 0, Math.PI * 2, 0, Math.PI * 0.52), HC, 0, 0.014, -0.008);
+      top.scale.set(0.94, 1.12, 1.03);
+      top.rotation.x = -0.24;
+      // Pony: weiche, zur Seite gekämmte Strähne (unter Zylinder/Krone sieht man sie vorne noch)
+      const fringe = mesh(head, sph(0.06, 12, 8), HC, 0.018, 0.074, 0.062);
+      fringe.scale.set(1.45, 0.42, 0.75);
+      fringe.rotation.set(0.35, 0, -0.22);
     }
-    mesh(head, sph(0.1, 12, 8), HC, 0, -0.012, -0.035).scale.set(0.92, 0.9, 0.85);       // Hinterkopf
-    if (!hat || hat.look === 'headphones') {                                              // Pony (unter Mützen versteckt)
-      const fringe = mesh(head, bx(0.15, 0.035, 0.05), HC, 0.012, 0.078, 0.07);
-      fringe.rotation.set(0.5, 0, -0.16);
-    }
-    for (const s of [-1, 1]) mesh(head, bx(0.016, 0.06, 0.05), HC, s * 0.091, 0.02, 0.0);  // Koteletten
+    mesh(head, sph(0.1, 12, 8), HC, 0, -0.012, -0.035).scale.set(0.92, tight ? 0.8 : 0.9, 0.85);   // Hinterkopf
+    for (const s of [-1, 1]) mesh(head, bx(0.016, 0.06, 0.05), HC, s * 0.091, 0.02, 0.0);           // Koteletten
     if (L.hair === 'long') mesh(head, cap(0.085, 0.16), HC, 0, -0.12, -0.055).scale.set(1.18, 1, 0.62);
-    if (L.hair === 'bun') mesh(head, sph(0.045), HC, 0, 0.1, -0.08);
+    // Dutt: unter Cap/Mütze tiefer im Nacken, sonst oben am Hinterkopf
+    if (L.hair === 'bun') mesh(head, sph(0.045), HC, 0, tight ? -0.02 : 0.1, tight ? -0.115 : -0.08);
   }
 
   // Brille
@@ -213,12 +216,12 @@ export function dressAvatar(root, outfit) {
       mesh(head, cyl(0.107, 0.107, 0.035, 18), '#d8282a', 0, 0.125, 0);
       break;
     case 'crown':
-      mesh(head, cyl(0.09, 0.09, 0.05, 14, 1, true), hc, 0, 0.13, 0);
+      mesh(head, cyl(0.088, 0.088, 0.05, 14, 1, true), hc, 0, 0.112, 0);
       for (let i = 0; i < 5; i++) {
         const a = (i / 5) * Math.PI * 2;
-        mesh(head, new THREE.ConeGeometry(0.02, 0.06, 4), hc, Math.sin(a) * 0.085, 0.18, Math.cos(a) * 0.085);
+        mesh(head, new THREE.ConeGeometry(0.02, 0.06, 4), hc, Math.sin(a) * 0.083, 0.162, Math.cos(a) * 0.083);
       }
-      mesh(head, sph(0.014, 6, 4), '#ff3b3b', 0, 0.13, 0.09);
+      mesh(head, sph(0.014, 6, 4), '#ff3b3b', 0, 0.112, 0.088);
       break;
     case 'chef':
       mesh(head, cyl(0.1, 0.105, 0.14, 14), '#ffffff', 0, 0.16, 0);

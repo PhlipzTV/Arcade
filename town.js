@@ -240,11 +240,9 @@ function buildShop(scene, solid, shop, fx, fz, nx, nz) {
   floor.position.y = 0.012;
   g.add(floor);
   // Licht fällt aus der Tür auf den Gehweg
-  const spill = new THREE.Mesh(new THREE.PlaneGeometry(DOOR_W + 1.2, 2.2), new THREE.MeshBasicMaterial({
-    color: 0x5a4a28, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false,
-  }));
+  const spill = new THREE.Mesh(new THREE.PlaneGeometry(DOOR_W + 2.4, 3.6), LAMP.doorMat());
   spill.rotation.x = -Math.PI / 2;
-  spill.position.set(0, 0.014, D / 2 + 1.1);
+  spill.position.set(0, 0.014, D / 2 + 1.0);
   g.add(spill);
 
   // Fassade (Bild mit Tür-Loch)
@@ -456,6 +454,30 @@ function buildHouse(scene, solid, x, z, color, number, open = false) {
   return { door: { x, z: z + d / 2 + 1.0 }, x, z, w, d, h, homeDoor: door };
 }
 
+// Weiche Licht-Bilder (einmal gebaut, von allen Laternen + Türen benutzt).
+// "Additiv" = wird auf das Bild draufgerechnet, Schwarz = kein Licht → weiche Ränder ohne Kante.
+const once = (fn) => { let v; return () => (v ??= fn()); };
+const softDisc = once(() => canvasTex(128, 128, (g, w, h) => {
+  const grd = g.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2);
+  grd.addColorStop(0, '#ffffff'); grd.addColorStop(0.35, '#a0a0a0'); grd.addColorStop(0.7, '#2a2a2a'); grd.addColorStop(1, '#000000');
+  g.fillStyle = grd; g.fillRect(0, 0, w, h);
+}));
+const softBeam = once(() => canvasTex(8, 128, (g, w, h) => {
+  const grd = g.createLinearGradient(0, 0, 0, h);
+  grd.addColorStop(0, '#ffffff'); grd.addColorStop(0.3, '#6a6a6a'); grd.addColorStop(0.75, '#141414'); grd.addColorStop(1, '#000000');
+  g.fillStyle = grd; g.fillRect(0, 0, w, h);
+}));
+const glowMat = (color, map) => new THREE.MeshBasicMaterial({
+  color, map, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: true,
+});
+const LAMP = {
+  coneGeo: once(() => new THREE.ConeGeometry(1.7, 4.7, 20, 1, true)),
+  coneMat: once(() => glowMat(0x2c2414, softBeam())),
+  spotGeo: once(() => new THREE.PlaneGeometry(5.6, 5.6)),
+  spotMat: once(() => glowMat(0x7a5c30, softDisc())),
+  doorMat: once(() => glowMat(0x4a3a22, softDisc())),
+};
+
 function lamp(scene, solid, x, z, armDir) {
   const g = group(scene, x, z);
   const metal = basic(0x24242e);
@@ -466,15 +488,11 @@ function lamp(scene, solid, x, z, armDir) {
   const glow = glowSprite(0xffe6a0, 2.2, 0.9);
   glow.position.set(0, 4.75, armDir * 1.1);
   g.add(glow);
-  // Lichtkegel nach unten + heller Fleck auf dem Boden
-  const cone = new THREE.Mesh(new THREE.ConeGeometry(2.0, 4.7, 16, 1, true), new THREE.MeshBasicMaterial({
-    color: 0x1a160a, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, side: THREE.DoubleSide,
-  }));
+  // weicher Lichtschein: oben hell, nach unten verblassend, und ein weicher Lichtfleck am Boden
+  const cone = new THREE.Mesh(LAMP.coneGeo(), LAMP.coneMat());
   cone.position.set(0, 2.45, armDir * 1.1);
   g.add(cone);
-  const spot = new THREE.Mesh(new THREE.CircleGeometry(2.1, 24), new THREE.MeshBasicMaterial({
-    color: 0x4a3e1c, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false,
-  }));
+  const spot = new THREE.Mesh(LAMP.spotGeo(), LAMP.spotMat());
   spot.rotation.x = -Math.PI / 2;
   spot.position.set(0, 0.015, armDir * 1.1);
   g.add(spot);

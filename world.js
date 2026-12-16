@@ -258,8 +258,9 @@ function buildOutside(scene, aniso) {
   scene.fog = new THREE.Fog(SKY, 30, 150);
   // Himmelslicht (oben bläulich, unten dunkel) + Mondlicht: gibt Figuren und Automaten Form.
   // Kostet kaum etwas – die Wände/Häuser sind sowieso "gebacken" (bake.js).
-  scene.add(new THREE.HemisphereLight(0x9fb0ff, 0x1a0f24, 1.3));
-  const moonLight = new THREE.DirectionalLight(0xc8d4ff, 1.1);
+  // Himmel kühl-bläulich, vom Boden kommt etwas warmes Laternenlicht zurück (wirkt natürlicher auf Haut)
+  scene.add(new THREE.HemisphereLight(0x95a3cc, 0x3a2a24, 1.15));
+  const moonLight = new THREE.DirectionalLight(0xd6deff, 0.95);
   moonLight.position.set(-0.4, 1, 0.6);
   scene.add(moonLight);
 
