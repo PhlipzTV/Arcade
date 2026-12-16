@@ -193,7 +193,7 @@ export function buildWorld(scene, renderer) {
     dance.update(t, dt, state);
     jukebox.update(t, state);
     cars.update(dt);
-    town.update(t);
+    town.update(t, state.player);
     beacon.update(t);
     disco.update(t, dt, state);
     vibe.update(t, state.party);

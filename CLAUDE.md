@@ -152,6 +152,7 @@ Dann im Browser `http://localhost:3000` bzw. `http://localhost:8000` öffnen.
 - [ ] Gemeinsame Bestenliste (könnte im selben Cloudflare-Server laufen)
 - [x] Bugfix-Runde: CLAW zog jede Sekunde Münzen ab, Pause-Knopf auf dem Handy nicht antippbar, Spül-Job blitzte kurz die Pause auf
 - [x] Neuer Stadt-Look draußen (townlook.js): echte 3D-Fassaden, Steinplatten, Asphalt mit Bordstein, Bäume mit Ästen, Gusseisen-Laternen, Stein-Brunnen, Himmel mit Verlauf; Häuser + Bowling passend; Halle innen bleibt Neon
+- [x] Licht in den Läden: wärmere, hellere Raumfarben, runde Deckenlampen mit Lichtschein am Boden, EINE echte Lampe springt in den Laden, in dem man gerade ist (`shopLight` in town.js)
 - [ ] Idee: Stimmungen aus dem Prototyp ins Spiel (Regen mit nassem Boden, warmer Abend)
 
 ## Veröffentlichen

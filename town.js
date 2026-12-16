@@ -39,6 +39,7 @@ const STYLE = {
   default: { wall: 'brick', trim: 0xd8d0c2, paint: 0x1f2833, awning: ['#2a2a2a', '#d8d8d8'] },
 };
 
+const LAMP_POOL = (() => { let geo; return () => (geo ??= new THREE.PlaneGeometry(4.2, 4.2)); })();
 let zebraMat = null;
 const ZEBRA = () => (zebraMat ??= LITE ? new THREE.MeshLambertMaterial({ color: 0x8a8a84 }) : new THREE.MeshStandardMaterial({ color: 0x929288, roughness: 0.75 }));
 
@@ -67,9 +68,16 @@ function floorTex([a, b]) {
 }
 
 // Tapete innen
+// Raumfarben heller + wärmer mischen (so wirkt der Laden beleuchtet)
+const WARM = [0xe6, 0xd6, 0xbc];
+const roomColor = (hex, k) => {
+  const n = parseInt(String(hex).replace('#', ''), 16);
+  const c = [n >> 16 & 255, n >> 8 & 255, n & 255].map((v, i) => Math.round(v + (WARM[i] - v) * k));
+  return `rgb(${c.join(',')})`;
+};
 function wallpaperTex(shop) {
   return canvasTex(128, 128, (g, w, h) => {
-    g.fillStyle = shop.wall;
+    g.fillStyle = roomColor(shop.wall, 0.4);
     g.fillRect(0, 0, w, h);
     g.fillStyle = 'rgba(255,255,255,0.04)';
     for (let x = 0; x < w; x += 64) g.fillRect(x, 0, 2, h);   // Wandpaneele
@@ -77,6 +85,9 @@ function wallpaperTex(shop) {
     g.globalAlpha = 0.5;
     g.fillRect(0, 60, w, 2);                                  // feine Leuchtlinie
     g.globalAlpha = 1;
+    const v = g.createLinearGradient(0, 0, 0, h);             // oben heller (Licht von der Decke)
+    v.addColorStop(0, 'rgba(255,235,200,0.18)'); v.addColorStop(1, 'rgba(0,0,0,0.12)');
+    g.fillStyle = v; g.fillRect(0, 0, w, h);
     g.fillStyle = shop.trim;
     g.fillRect(0, h - 14, w, 14);                             // Sockelleiste
   });
@@ -171,13 +182,23 @@ function buildShop(scene, solid, shop, fx, fz, nx, nz) {
   // vorne: oben Mauer (hinter den Fenstern), unten Schaufenster + offene Tür (kommt mit der Fassade)
   wall([w, H - GROUND_H, t], [0, GROUND_H + (H - GROUND_H) / 2, D / 2 - t / 2], 5, plain, false);   // oben: kein Hindernis (man läuft ja unten durch)
   // Decke innen
-  const ceil = new THREE.Mesh(new THREE.PlaneGeometry(w - 2 * t, D - t), basic(shade(shop.wall, 0.75)));
+  const ceil = new THREE.Mesh(new THREE.PlaneGeometry(w - 2 * t, D - t), basic(new THREE.Color(roomColor(shop.wall, 0.5))));
   ceil.rotation.x = Math.PI / 2;
   ceil.position.set(0, CEIL, t / 2);
   g.add(ceil);
-  for (const z of [-1.5, 1.5]) box(g, [w * 0.5, 0.04, 0.12], basic(0xfff1d6), [0, CEIL - 0.03, z]);   // Lichtleisten an der Decke
+  // runde Deckenlampen (2 × 3) mit weichem Schein darunter auf dem Boden
+  const lampMat = basic(0xfff4e0);
+  const poolMat = LAMP.poolMat();
+  for (const lx of [-w / 4, w / 4]) for (const lz of [-D / 2 + 2.3, 0, D / 2 - 2]) {
+    cyl(g, 0.26, 0.26, 0.04, lampMat, [lx, CEIL - 0.02, lz], 16);
+    cyl(g, 0.31, 0.31, 0.03, basic(0x2a2622), [lx, CEIL - 0.005, lz], 16);
+    const pool = new THREE.Mesh(LAMP_POOL(), poolMat);
+    pool.rotation.x = -Math.PI / 2;
+    pool.position.set(lx, 0.02, lz);
+    g.add(pool);
+  }
   // Boden
-  const ft = floorTex(shop.floor);
+  const ft = floorTex(shop.floor.map((c) => roomColor(c, 0.25)));
   ft.repeat.set(w / 2, D / 2);
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(w - 2 * t, D - t), new THREE.MeshBasicMaterial({ map: ft }));
   floor.rotation.x = -Math.PI / 2;
@@ -201,7 +222,7 @@ function buildShop(scene, solid, shop, fx, fz, nx, nz) {
   // --- innen ---
   // Regale an den Seiten
   // offene Regale mit echten 3D-Waren (gleiche Modelle wie im Schau-Regal)
-  const frameMat = basic(0x15141c);
+  const frameMat = basic(0x2a2632);
   const ledMat = basic(shop.sign);
   const goods = shop.items.filter((it) => it.effect !== 'job');
   for (const s of [-1, 1]) {
@@ -273,6 +294,7 @@ function buildShop(scene, solid, shop, fx, fz, nx, nz) {
   }
 
   return {
+    room: { ...toWorld(0, 0), hw: (nx ? D : w) / 2, hd: (nx ? w : D) / 2 },   // Innenraum (für das Ladenlicht)
     counter: { ...toWorld(0, cz + 0.55), nx, nz },       // hier steht man zum Einkaufen
     door: toWorld(0, D / 2 + 1.0),                            // vor der Tür (Lieferziel)
     inside: [toWorld(-w / 2 + 1.6, 3.2), toWorld(w / 2 - 1.6, 3.2)],   // Münz-Plätze drinnen
@@ -421,6 +443,7 @@ const LAMP = {
   spotGeo: once(() => new THREE.PlaneGeometry(5.6, 5.6)),
   spotMat: once(() => glowMat(0x7a5c30, softDisc())),
   doorMat: once(() => glowMat(0x4a3a22, softDisc())),
+  poolMat: once(() => glowMat(0x4a3a24, softDisc())),
 };
 
 // Laterne (townlook.js). armDir gibt es nicht mehr – die Laterne hängt jetzt oben am Mast.
@@ -460,6 +483,7 @@ export function buildTown(scene, solid, { FACADE, STREET_Z, HALL_HALF }) {
   const targets = [];        // Lieferziele für den Pizza-Job: { name, x, z }
   const coinSpots = [];      // hier liegen Münzen
   const mannequins = [];     // Puppen in THREADS + SUITS (tragen dein Outfit)
+  const rooms = [];          // Innenräume der Läden
   const buildings = [];      // für die Karte
   const farWalk = STREET_Z + 4.5;
   const shopFront = STREET_Z + 5.6;
@@ -486,6 +510,7 @@ export function buildTown(scene, solid, { FACADE, STREET_Z, HALL_HALF }) {
     targets.push({ name: shop.name, ...info.door });
     if (['THREADS', 'PIZZA', 'GADGETS', 'VINYL'].includes(name)) coinSpots.push(info.inside[0]);
     if (info.mannequin) mannequins.push(info.mannequin);
+    rooms.push(info.room);
     const side = nx !== 0;
     buildings.push({ name: shop.name, x: fx - nx * SHOP_DEPTH / 2, z: fz - nz * SHOP_DEPTH / 2, w: side ? SHOP_DEPTH : shop.w, d: side ? shop.w : SHOP_DEPTH, color: shop.sign });
   }
@@ -551,7 +576,22 @@ export function buildTown(scene, solid, { FACADE, STREET_Z, HALL_HALF }) {
   ]) coinSpots.push({ x: cx, z: cz, value: v || 1 });
 
   finishLeaves(scene);                     // alle Blätter als ein Teil
-  return { spots, targets, coinSpots, mannequins, buildings, home: h7, update: (t) => fount.update(t) };
+  // EINE echte Lampe für alle Läden: sie springt in den Laden, in dem du gerade bist
+  // (immer gleich viele Lichter = kein Ruckeln, und es kostet fast nichts)
+  const shopLight = new THREE.PointLight(0xffe2b8, 0, 11, 1.6);
+  shopLight.position.set(0, -50, 0);
+  scene.add(shopLight);
+  let room = null;
+  const update = (t, player) => {
+    fount.update(t);
+    if (!player) return;
+    const r = rooms.find((q) => Math.abs(player.x - q.x) < q.hw + 0.8 && Math.abs(player.z - q.z) < q.hd + 0.8);
+    if (r && r !== room) { shopLight.position.set(r.x, CEIL - 0.5, r.z); shopLight.intensity = 0; }
+    room = r || room;
+    const want = r ? 9 : 0;
+    shopLight.intensity += (want - shopLight.intensity) * 0.12;
+  };
+  return { spots, targets, coinSpots, mannequins, buildings, home: h7, update };
 }
 
 // Der Platz: helle Steinplatten mit Randstein, Stein-Brunnen in der Mitte, Bäume, Bänke, Laternen, Poller
