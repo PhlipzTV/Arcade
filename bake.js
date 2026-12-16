@@ -13,6 +13,11 @@
 //   obj.userData.dynamic = true   → Objekt (mit allem darin) wird nie verklebt
 //   figur.userData.bakeable = true → Figur steht immer still, darf verklebt werden
 //   mat.userData.live = true      → Material wird später im Code verändert (Farbe, Bild …)
+//
+// Matte Flächen (Lambert-Material: Wände, Boden, Bäume draußen …) bekommen das Himmels- und
+// Mondlicht einmal fest ausgerechnet und werden dann zum einfachsten Material (MeshBasic).
+// Sieht gleich aus, nur die echten Lampen (Tür, Laden, Halle) wirken dort nicht mehr –
+// dafür muss die Grafikkarte pro Bildpunkt kaum noch rechnen.
 
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -40,6 +45,30 @@ function glows(m) {
   return (hsl.s > 0.5 && hsl.l > 0.4) || hsl.l > 0.82;
 }
 
+// festes Licht aus Himmel, Mond und Grundhelligkeit (wie es Lambert auch rechnen würde)
+function fixedLight(scene) {
+  const hemis = [], dirs = [], amb = new THREE.Color(0, 0, 0);
+  scene.traverseVisible((o) => {
+    if (o.isHemisphereLight) hemis.push(o);
+    if (o.isDirectionalLight) dirs.push({ c: o.color.clone().multiplyScalar(o.intensity), d: o.position.clone().sub(o.target.position).normalize() });
+    if (o.isAmbientLight) amb.add(o.color.clone().multiplyScalar(o.intensity));
+  });
+  const sky = new THREE.Color(), out = new THREE.Color();
+  return (n) => {
+    out.copy(amb);
+    for (const h of hemis) out.add(sky.copy(h.groundColor).lerp(h.color, 0.5 * n.y + 0.5).multiplyScalar(h.intensity));
+    for (const { c, d } of dirs) out.add(sky.copy(c).multiplyScalar(Math.max(0, n.dot(d))));
+    return out.multiplyScalar(1 / Math.PI);
+  };
+}
+const flatLit = (m) => m.isMeshLambertMaterial && !m.userData.live && !(m.emissive && m.emissive.getHex() !== 0) && !m.emissiveMap && !m.lightMap;
+function basicFrom(m, vertexColors) {
+  return new THREE.MeshBasicMaterial({
+    map: m.map, color: m.color, vertexColors, alphaTest: m.alphaTest, side: m.side, transparent: m.transparent,
+    opacity: m.opacity, depthWrite: m.depthWrite, fog: m.fog, toneMapped: m.toneMapped,
+  });
+}
+
 function matKey(m) {
   return [
     m.type, m.color?.getHex(), m.emissive?.getHex(), m.emissiveIntensity, m.roughness, m.metalness,
@@ -51,8 +80,11 @@ function matKey(m) {
  * @param {THREE.Scene} scene
  * @param {(i:number) => void} simulate  wird `steps`-mal aufgerufen (ein Bild weiter)
  */
-export function bakeStatic(scene, simulate, steps = 200) {
+// split(box): optional, gibt für ein Teil eine "Zone" zurück (z. B. drinnen/draußen) – Teile aus
+// verschiedenen Zonen werden nie zusammengeklebt (wichtig für portal.js)
+export function bakeStatic(scene, simulate, steps = 200, split = null) {
   scene.updateMatrixWorld(true);
+  const light = fixedLight(scene);
   // ---- 1. Probe-Abspielen: was bewegt sich, welche Materialien ändern sich? ----
   const meshes = [];
   scene.traverse((o) => {
@@ -92,17 +124,18 @@ export function bakeStatic(scene, simulate, steps = 200) {
     let mat = mat0;
     let shade = false;
     if (!live.has(mat)) {
-      shade = mat.isMeshBasicMaterial && !mat.transparent && !glows(mat);
-      const k = matKey(mat) + (shade ? '|shade' : '');
+      shade = mat.isMeshBasicMaterial && !mat.transparent && !glows(mat) ? 'basic' : flatLit(mat) ? 'lit' : false;
+      const k = matKey(mat) + '|' + shade;
       if (!shared.has(k)) {
-        const copy = shade ? mat.clone() : mat;
-        if (shade) copy.vertexColors = true;
+        let copy = mat;
+        if (shade === 'basic') { copy = mat.clone(); copy.vertexColors = true; }
+        if (shade === 'lit') copy = basicFrom(mat, true);
         shared.set(k, copy);
       }
       mat = shared.get(k);
     }
     box.setFromObject(m).getCenter(c);
-    const key = mat.uuid + '@' + Math.floor(c.x / CELL) + ',' + Math.floor(c.z / CELL);
+    const key = mat.uuid + '@' + Math.floor(c.x / CELL) + ',' + Math.floor(c.z / CELL) + (split ? '@' + split(box) : '');
     if (!groups.has(key)) groups.set(key, { mat, shade, list: [] });
     groups.get(key).list.push({ m, range });
   }
@@ -128,7 +161,11 @@ export function bakeStatic(scene, simulate, steps = 200) {
       if (!g.attributes.uv) g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
       g.clearGroups();
       g.applyMatrix4(m.matrixWorld);
-      if (shade) {
+      if (shade === 'lit') {
+        const nor = g.attributes.normal, col = new Float32Array(nor.count * 3);
+        for (let i = 0; i < nor.count; i++) light(n.fromBufferAttribute(nor, i).normalize()).toArray(col, i * 3);
+        g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+      } else if (shade) {
         const pos = g.attributes.position, nor = g.attributes.normal;
         const col = new Float32Array(pos.count * 3);
         for (let i = 0; i < pos.count; i++) {
@@ -152,5 +189,15 @@ export function bakeStatic(scene, simulate, steps = 200) {
     for (const { m } of list) if (m.parent) { m.removeFromParent(); before++; }
     after++;
   }
+  // Blätter & Co. (viele gleiche Teile auf einmal): ein Durchschnitts-Licht in die Farbe rechnen
+  const avg = new THREE.Color(), dirs = [[0, 1, 0], [1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1], [0, 1, 0]];
+  scene.traverse((o) => {
+    if (!o.isInstancedMesh || !flatLit(o.material) || live.has(o.material)) return;
+    avg.setRGB(0, 0, 0);
+    for (const d of dirs) avg.add(light(n.set(...d)));
+    const m = basicFrom(o.material, false);
+    m.color = o.material.color.clone().multiply(avg.multiplyScalar(1 / dirs.length));
+    o.material = m;
+  });
   return { before, after, moving: moving.size };
 }

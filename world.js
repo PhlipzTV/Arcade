@@ -6,7 +6,7 @@ import {
   FONT, NEON, std, basic, glassMat, box, cyl, ball, group, canvasTex, neonText, neonSignTex, boardTex, row, plane, buildCar,
 } from './build.js';
 import { buildTown } from './town.js';
-import { initLook, GROUND, worldUV, skyDome, surf } from './townlook.js';
+import { initLook, GROUND, worldUV, skyDome, surf, LITE } from './townlook.js';
 import { itemModel } from './items3d.js';
 import { createCoins, createBeacon, glowSprite } from './money.js';
 
@@ -90,7 +90,7 @@ function onWall(parent, side, tex, w, h, z, y) {
 export function buildWorld(scene, renderer) {
   const colliders = [];   // Hindernisse (Kästen), durch die man nicht laufen kann
   const pulse = [];       // Leuchtschilder, die pulsieren
-  const aniso = renderer.capabilities.getMaxAnisotropy();
+  const aniso = Math.min(LITE ? 4 : 8, renderer.capabilities.getMaxAnisotropy());   // höher kostet viel Tempo, sieht man kaum
 
   const solid = (obj) => {
     obj.updateWorldMatrix(true, true);   // auch die Eltern-Gruppe, sonst stimmt die Position nicht
@@ -108,6 +108,7 @@ export function buildWorld(scene, renderer) {
   buildAirHockey(scene, solid);
   buildLounge(scene, solid);
   buildSecretCorner(scene);
+  const secretLight = scene.userData.secretLight;
   buildWallDecor(scene);
   const openSign = scene.userData.openSign;
   const hallLights = scene.userData.lights;
@@ -189,7 +190,32 @@ export function buildWorld(scene, renderer) {
   };
 
   // jedes Bild aufrufen: Lichter, Tanzfläche, Autos ...
+  // Licht-Zonen: Jede echte Lampe kostet bei JEDEM Bildpunkt Rechenzeit, auch wenn sie weit weg ist.
+  // Darum brennen die Hallen-Lampen nur, wenn du in der Halle bist (bzw. an der Tür),
+  // draußen dafür die Laden-Lampe (town.js) – oder in der Wohnung deren Lampe.
+  // Drinnen und draußen sind es dann jeweils immer gleich viele Lampen (kein Ruckeln beim Wechseln).
+  let zone = '';
+  function setLightZone(z) {
+    if (z === zone) return;
+    zone = z;
+    const hall = z === 'hall';
+    hallLights.forEach((l) => { l.visible = hall; });
+    secretLight.visible = hall;
+    town.shopLight.visible = z === 'town';
+    home.light.visible = z === 'home';
+  }
+  const lightZone = (p) => {
+    if (Math.abs(p.x) < HALL.w / 2 + 2 && p.z < FACADE + 3 && p.z > -HALL.d / 2 - 2) return 'hall';
+    return home.inside(p) ? 'home' : 'town';
+  };
+  // alle Zonen einmal vorab "vorbereiten", damit der erste Wechsel nicht hakt
+  function prewarm(renderer, camera) {
+    for (const z of ['town', 'home', 'hall']) { setLightZone(z); renderer.compile(scene, camera); }
+  }
+  setLightZone('hall');
+
   function update(t, dt, state) {
+    if (state.player) setLightZone(lightZone(state.player));
     dance.update(t, dt, state);
     jukebox.update(t, state);
     cars.update(dt);
@@ -244,7 +270,7 @@ export function buildWorld(scene, renderer) {
     buildings: [{ name: 'NEON ALLEY', x: 0, z: 0, w: HALL.w + 2 * HALL.wall, d: HALL.d + 2 * HALL.wall, color: '#ff2d95' }, ...town.buildings],
     streetZ: STREET_Z,
   };
-  return { colliders, pulse, spots, update, fame, insideHall, fx, map, targets: town.targets, mannequins: town.mannequins, homeDoor: home.door };
+  return { colliders, pulse, spots, update, prewarm, fame, insideHall, fx, map, targets: town.targets, mannequins: town.mannequins, homeDoor: home.door };
 }
 
 const xz = (p) => ({ x: p.x, z: p.z });
@@ -300,9 +326,16 @@ function buildOutside(scene, aniso) {
     scene.add(m);
     return m;
   };
-  flat(GROUND.sidewalk, 400, 400, 0, 0, -0.02, GROUND.flagS);
+  // Reihenfolge beim Malen: großer Boden ZULETZT (nach allem anderen Festen), dann malt die Grafikkarte
+  // nur die Stellen, die man wirklich sieht – nicht erst den ganzen Boden und dann alles darüber.
+  // Unter der Halle selbst liegt kein Boden (4 Stücke rundherum) – den sähe man eh nie.
+  const HX = HALL.w / 2 + HALL.wall, HZ = FACADE;
+  for (const [w, d, x, z] of [
+    [400, 200 - HZ, 0, (HZ + 200) / 2], [400, 200 - HZ, 0, -(HZ + 200) / 2],
+    [200 - HX, 2 * HZ, (HX + 200) / 2, 0], [200 - HX, 2 * HZ, -(HX + 200) / 2, 0],
+  ]) flat(GROUND.sidewalk, w, d, x, z, -0.02, GROUND.flagS).renderOrder = 2;
   // Straße: Asphalt, Bordsteine, gelbe Mittellinie
-  flat(GROUND.asphalt, 400, 7, 0, STREET_Z, 0, GROUND.asphS);
+  flat(GROUND.asphalt, 400, 7, 0, STREET_Z, 0, GROUND.asphS).renderOrder = 1;
   const curbs = [];
   for (const dz of [-3.5, 3.5]) {
     const c = new THREE.BoxGeometry(400, 0.1, 0.3);
@@ -813,6 +846,7 @@ function buildSecretCorner(scene) {
   const l = new THREE.PointLight(0xffffff, 8, 7, 2);
   l.position.set(x, 4.5, z);
   scene.add(l);
+  scene.userData.secretLight = l;
   const ring = new THREE.Mesh(new THREE.RingGeometry(1.1, 1.16, 48), basic(0xffffff));
   ring.rotation.x = -Math.PI / 2;
   ring.position.set(x, 0.012, z);
@@ -1376,6 +1410,7 @@ function buildApartment(scene, solid, house) {
   box(scene, [0.8, 0.05, 0.8], basic(0xfff3d6), [cx, CEIL - 0.03, cz]);
   const light = new THREE.PointLight(0xffd9a0, 10, 9, 2);
   light.position.set(cx, CEIL - 0.4, cz);
+  light.visible = false;               // an nur, wenn du drin bist (siehe setLightZone)
   scene.add(light);
   // Teppich
   const rug = new THREE.Mesh(new THREE.CircleGeometry(1.4, 28), basic(0x8a3dff));
@@ -1435,6 +1470,8 @@ function buildApartment(scene, solid, house) {
   const door = house.homeDoor;
   return {
     door,
+    light,
+    inside: (p) => p.x > L - 0.3 && p.x < R + 0.3 && p.z > B - 0.3 && p.z < F + 0.6,
     spots: [
       { id: 'wardrobe', x: L + 0.75, z: cz - 0.4, nx: 1, nz: 0, label: 'Kleiderschrank öffnen', color: '#ff4fa3', reach: 2.2 },
       { id: 'shelf', x: cx, z: B + 0.5, nx: 0, nz: 1, label: 'Preise ansehen', color: '#2dffc4', reach: 2.4 },

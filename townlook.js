@@ -11,7 +11,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { SIGN } from './build.js';
 
-export const LITE = navigator.maxTouchPoints > 0 && matchMedia('(pointer: coarse)').matches;
+export const LITE = (navigator.maxTouchPoints > 0 && matchMedia('(pointer: coarse)').matches) || /[?&]lite/.test(location.search);
 
 // fester Zufall: jedes Mal dieselbe Stadt
 let seed = 1337;
@@ -117,7 +117,7 @@ function flagTex() {
   return {
     map: texOf(canvas(W, W, (g) => draw(g, 'map'))),
     bump: LITE ? null : texOf(canvas(W, W, (g) => draw(g, 'bump')), false),
-    rough: LITE ? null : texOf(canvas(W, W, (g) => draw(g, 'rough')), false),
+    rough: null,
     s: 0.25, bs: 1.2,
   };
 }
@@ -188,10 +188,12 @@ function valanceTex(a, b) { return texOf(canvas(128, 64, (g) => { g.fillStyle = 
 // ======================================================================
 let TX, FLAG, ASPH, BARK, LEAF, DISC;
 // ein Material: am PC "echt" (Standard), am Handy das günstige Lambert-Material
-function M(o) {
+// matte = true: auch am PC das günstige Lambert-Material (für große, stumpfe Flächen wie Wände, Boden, Rinde, Blätter –
+// dort sieht man den Unterschied kaum, aber es spart viel Rechenzeit)
+function M(o, matte = false) {
   const p = { ...o };
   for (const k of Object.keys(p)) if (p[k] === undefined || p[k] === null) delete p[k];
-  if (LITE) {
+  if (LITE || matte) {
     for (const k of ['roughness', 'metalness', 'bumpMap', 'bumpScale', 'roughnessMap', 'envMapIntensity']) delete p[k];
     return new THREE.MeshLambertMaterial(p);
   }
@@ -199,10 +201,10 @@ function M(o) {
 }
 const cache = new Map();
 const once = (key, fn) => { if (!cache.has(key)) cache.set(key, fn()); return cache.get(key); };
-export const surf = (kind, color) => once(`surf|${kind}|${color}`, () => M({ map: TX[kind].map, bumpMap: TX[kind].bump, bumpScale: TX[kind].bs, color }));
+export const surf = (kind, color) => once(`surf|${kind}|${color}`, () => M({ map: TX[kind].map, bumpMap: TX[kind].bump, bumpScale: TX[kind].bs, color }, true));
 const paintMat = (color) => once(`paint|${color}`, () => M({ color, roughness: 0.5, envMapIntensity: 0.6 }));
 export let MAT = {};
-const groundMat = (T, color) => M({ map: T.map, bumpMap: T.bump, bumpScale: T.bs, roughnessMap: T.rough, roughness: 1, color });
+const groundMat = (T, color) => M({ map: T.map, bumpMap: T.bump, bumpScale: T.bs, color }, true);
 export const GROUND = {};
 
 // Umgebung für Spiegelungen in Glas und Metall (Himmel + ein paar warme Fenster + Neon)
@@ -230,12 +232,12 @@ function buildEnv(renderer) {
 // einmal am Anfang aufrufen (world.js), bevor irgendwas gebaut wird
 export function initLook(renderer) {
   if (TX) return;
-  aniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+  aniso = Math.min(LITE ? 2 : 4, renderer.capabilities.getMaxAnisotropy());   // schärfere Böden in der Ferne – mehr kostet viel Tempo
   if (!LITE) { try { ENV = buildEnv(renderer); } catch { ENV = null; } }
   TX = { brick: brickTex([150, 68, 50]), brick2: brickTex([118, 76, 58]), plaster: plasterTex(), stone: stoneTex(), slate: slateTex() };
   FLAG = flagTex(); ASPH = asphaltTex(); BARK = barkTex(); LEAF = leafTex(); DISC = softDisc();
   MAT = {
-    dark: M({ color: 0x15171c, roughness: 0.9 }),
+    dark: M({ color: 0x15171c }, true),
     metal: M({ color: 0x23262c, roughness: 0.42, metalness: 0.75, envMapIntensity: 0.8 }),
     frame: M({ color: 0xe9e2d2, roughness: 0.55 }),
     glass: M({ color: LITE ? 0x0e1420 : 0x0b1018, roughness: 0.06, metalness: 0.85, envMapIntensity: 1.2 }),
@@ -244,13 +246,13 @@ export function initLook(renderer) {
       ? new THREE.MeshBasicMaterial({ color: 0x8899aa, transparent: true, opacity: 0.1, depthWrite: false })
       : new THREE.MeshStandardMaterial({ color: 0x334455, roughness: 0.04, metalness: 0, transparent: true, opacity: 0.16, envMap: ENV, envMapIntensity: 2.2, depthWrite: false }),
     wood: M({ map: woodTex(), roughness: 0.7 }),
-    bark: M({ map: BARK.map, bumpMap: BARK.bump, bumpScale: 2, color: 0x9a8a7a, roughness: 0.95 }),
-    soil: M({ color: 0x1e1712, roughness: 1 }),
-    leaf: M({ map: LEAF, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.8, color: 0xc4d2a8, envMapIntensity: 0.15 }),
+    bark: M({ map: BARK.map, bumpMap: BARK.bump, bumpScale: 2, color: 0x9a8a7a }, true),
+    soil: M({ color: 0x1e1712 }, true),
+    leaf: M({ map: LEAF, alphaTest: 0.45, side: THREE.DoubleSide, color: 0xc4d2a8 }, true),
     lantern: new THREE.MeshBasicMaterial({ color: 0xffe0b0 }),
   };
   Object.assign(GROUND, {
-    flag: groundMat(FLAG, 0xc4c0b8), sidewalk: groundMat(FLAG, 0xa4a09a), asphalt: groundMat(ASPH, 0xa0a0a0), curb: groundMat(TX.stone, 0x8c8a86),
+    flag: groundMat(FLAG, 0xc4c0b8), sidewalk: groundMat(FLAG, 0xa4a09a), asphalt: groundMat(ASPH, 0xb2b2b2), curb: groundMat(TX.stone, 0x8c8a86),
     flagS: FLAG.s, asphS: ASPH.s, stoneS: TX.stone.s,
   });
 }
@@ -452,9 +454,9 @@ export function tree(scene, x, z, s = 1, fenceS = 1.1) {
     const cg = new THREE.CylinderGeometry(r * 0.7, r, len, LITE ? 5 : 7, 1, true); cg.translate(0, len / 2, 0); q.setFromUnitVectors(up, dir); cg.applyQuaternion(q); cg.translate(p.x, p.y, p.z);
     const uv = cg.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 2, uv.getY(i) * len * 0.8);
     barks.push(cg);
-    if (depth <= 1) for (let k = 0; k < (depth ? 4 : (LITE ? 5 : 8)); k++) {
+    if (depth <= 1) for (let k = 0; k < (depth ? 2 : (LITE ? 4 : 5)); k++) {
       const pos = e.clone().add(new THREE.Vector3(rr(-0.7, 0.7), rr(-0.4, 0.7), rr(-0.7, 0.7)));
-      mats.push(new THREE.Matrix4().compose(pos, new THREE.Quaternion().setFromEuler(new THREE.Euler(rr(0, 6.3), rr(0, 6.3), rr(0, 6.3))), new THREE.Vector3().setScalar(rr(0.85, 1.45) * (LITE ? 1.2 : 1))));
+      mats.push(new THREE.Matrix4().compose(pos, new THREE.Quaternion().setFromEuler(new THREE.Euler(rr(0, 6.3), rr(0, 6.3), rr(0, 6.3))), new THREE.Vector3().setScalar(rr(0.95, 1.5) * (LITE ? 1.35 : 1.25))));
     }
     if (!depth) return;
     const n = depth >= 4 ? 3 : 2 + (R() < 0.55 ? 1 : 0);
@@ -487,12 +489,24 @@ export function finishLeaves(scene) {
   scene.traverse((o) => { if (o.userData.pendingLeaves) { o.updateWorldMatrix(true, false); addLeaves(o, o.userData.pendingLeaves); delete o.userData.pendingLeaves; } });
   if (!leafMats.length) return null;
   leafGeo ??= new THREE.PlaneGeometry(1.15, 1.15);
-  const im = new THREE.InstancedMesh(leafGeo, MAT.leaf, leafMats.length);
-  leafMats.forEach((m, i) => im.setMatrixAt(i, m));
-  im.computeBoundingSphere();
-  scene.add(im);
+  // nach Gegend (24-m-Felder) aufteilen: was nicht im Bild ist, wird gar nicht erst gemalt
+  const cells = new Map(), v = new THREE.Vector3();
+  for (const m of leafMats) {
+    v.setFromMatrixPosition(m);
+    const key = `${Math.floor(v.x / 24)}|${Math.floor(v.z / 24)}`;
+    if (!cells.has(key)) cells.set(key, []);
+    cells.get(key).push(m);
+  }
+  const all = [];
+  for (const list of cells.values()) {
+    const im = new THREE.InstancedMesh(leafGeo, MAT.leaf, list.length);
+    list.forEach((m, i) => im.setMatrixAt(i, m));
+    im.computeBoundingSphere();
+    scene.add(im);
+    all.push(im);
+  }
   leafMats.length = 0;
-  return im;
+  return all;
 }
 
 // ======================================================================
@@ -612,7 +626,7 @@ function skyMaterial(top, mid, bot) {
 // wandert mit der Kamera mit (sonst wäre er weiter weg als die Sichtweite von 250 m)
 export function skyDome(scene, r = 200) {
   const sky = new THREE.Mesh(new THREE.SphereGeometry(r, 32, 16), skyMaterial(0x02040b, 0x081230, 0x1a2850));
-  sky.renderOrder = -1;
+  sky.renderOrder = 5;          // als Letztes (nach allem Festen): nur die freien Stellen werden Himmel
   sky.frustumCulled = false;
   sky.userData.dynamic = true;
   sky.onBeforeRender = (renderer, sc, camera) => {

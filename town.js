@@ -575,7 +575,7 @@ export function buildTown(scene, solid, { FACADE, STREET_Z, HALL_HALF }) {
     [-19.9, FACADE + 2.5], [HALL_HALF + 14, FACADE - 9, 5], [-35, FACADE + 4], [47, farWalk, 5],
   ]) coinSpots.push({ x: cx, z: cz, value: v || 1 });
 
-  finishLeaves(scene);                     // alle Blätter als ein Teil
+  finishLeaves(scene);                     // alle Blätter, je Gegend ein Teil
   // EINE echte Lampe für alle Läden: sie springt in den Laden, in dem du gerade bist
   // (immer gleich viele Lichter = kein Ruckeln, und es kostet fast nichts)
   const shopLight = new THREE.PointLight(0xffe2b8, 0, 11, 1.6);
@@ -591,7 +591,7 @@ export function buildTown(scene, solid, { FACADE, STREET_Z, HALL_HALF }) {
     const want = r ? 9 : 0;
     shopLight.intensity += (want - shopLight.intensity) * 0.12;
   };
-  return { spots, targets, coinSpots, mannequins, buildings, home: h7, update };
+  return { spots, targets, coinSpots, mannequins, buildings, home: h7, update, shopLight };
 }
 
 // Der Platz: helle Steinplatten mit Randstein, Stein-Brunnen in der Mitte, Bäume, Bänke, Laternen, Poller
@@ -600,7 +600,9 @@ function buildPlaza(scene, solid, z0, W, D) {
   pg.rotateX(-Math.PI / 2);
   pg.translate(0, 0.006, z0 + D / 2);
   worldUV(pg, GROUND.flagS);
-  scene.add(new THREE.Mesh(pg, GROUND.flag));
+  const plaza = new THREE.Mesh(pg, GROUND.flag);
+  plaza.renderOrder = 1;                  // nach allem anderen malen (spart Arbeit, siehe world.js)
+  scene.add(plaza);
   // Randstein ringsum (flach, man läuft drüber)
   const edges = [];
   for (const [w, d, x, z] of [[W + 0.3, 0.3, 0, z0], [W + 0.3, 0.3, 0, z0 + D], [0.3, D, -W / 2, z0 + D / 2], [0.3, D, W / 2, z0 + D / 2]]) {
@@ -642,7 +644,9 @@ function buildParking(scene, solid, x0, front) {
   lg.rotateX(-Math.PI / 2);
   lg.translate(x0 + W / 2, 0.003, front - D / 2 + 5);
   worldUV(lg, GROUND.asphS);
-  scene.add(new THREE.Mesh(lg, GROUND.asphalt));
+  const lot = new THREE.Mesh(lg, GROUND.asphalt);
+  lot.renderOrder = 1;
+  scene.add(lot);
   const lineMat = basic(0x8a8a98);
   const zBack = front - D + 5 + 0.5;
   for (let i = 0; i <= 6; i++) {

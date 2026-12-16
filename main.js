@@ -1,13 +1,14 @@
 import * as THREE from 'three';
 import { PointerLockControls } from 'three/addons/controls/PointerLockControls.js';
 import { MACHINES, PROP_GAMES } from './machines.js';
-import { buildWorld, MACHINE_SPOTS, SPAWN, WORLD_LIMIT, FONT, NEON, PRIZES, SECRET_PRIZES, OLD_PRIZE_NAMES, insideHall } from './world.js';
+import { buildWorld, MACHINE_SPOTS, SPAWN, WORLD_LIMIT, FONT, NEON, PRIZES, SECRET_PRIZES, OLD_PRIZE_NAMES, insideHall, HALL } from './world.js';
 import { createJukebox } from './music.js';
 import { SHOPS, YUM, ITEMS, isOnce } from './shops.js';
 import { drawAvatar, dressAvatar, buildAvatar, animateAvatar } from './avatar.js';
 import { setupAdmin } from './admin.js';
 import { createMap } from './map.js';
 import { bakeStatic } from './bake.js';
+import { createPortal } from './portal.js';
 import { createShowcase } from './showcase.js';
 import { itemModel } from './items3d.js';
 import { createOnline, lobbyUrl, EMOTES } from './net.js';
@@ -881,9 +882,17 @@ async function init3D() {
     const party = i > 90;
     world.update(i * 0.05, 0.05, { player: far, beat: i % 2, songName: '', party, coinReach: 0 });
     for (const m of world.pulse) m.color.setScalar(0.8 + 0.2 * Math.sin(i * 0.15));
-  }, 200);
+  }, 200, (b) => {
+    // drinnen / draußen / Wand getrennt halten (für portal.js)
+    const hw = HALL.w / 2, hd = HALL.d / 2;
+    if (b.min.x > -hw - 0.05 && b.max.x < hw + 0.05 && b.min.z > -hd - 0.05 && b.max.z < hd + 0.05 && b.max.y < HALL.h + 0.4) return 'in';
+    if (b.max.x < -hw || b.min.x > hw || b.max.z < -hd || b.min.z > hd || b.min.y > HALL.h + 0.3) return 'out';
+    return 'wall';
+  });
   world.update(20, 0.05, { player: far, beat: 0, songName: '', party: false, coinReach: 0 });
   console.info('bake:', baked);
+  world.prewarm(renderer, camera);
+  const portal = createPortal(scene, HALL);
 
   showcase = createShowcase(renderer);
 
@@ -1061,6 +1070,8 @@ async function init3D() {
       const ratio = renderer.getPixelRatio();
       renderer.setPixelRatio(1);
       renderer.setSize(640, 640, false);
+      shotCam.updateMatrixWorld();
+      portal(shotCam);
       renderer.render(scene, shotCam);
       const strip = makePhotoStrip(renderer.domElement);
       renderer.setPixelRatio(ratio);
@@ -1465,6 +1476,7 @@ async function init3D() {
     // Neon-Schilder pulsieren
     for (const m of world.pulse) m.color.setScalar(0.8 + 0.2 * Math.sin(t * 3));
 
+    portal(camera);
     renderer.render(scene, camera);
   }
   animate();
