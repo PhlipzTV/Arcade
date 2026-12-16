@@ -718,9 +718,25 @@ function webglAvailable() {
   } catch { return false; }
 }
 
-function showFallback() {
+function showFallback(err) {
   enterBtn.classList.add('hidden');
-  $('webgl-error').classList.remove('hidden');
+  const msg = $('webgl-error');
+  msg.classList.remove('hidden');
+  if (err) {
+    // 3D gibt es, aber beim Aufbauen ist etwas schiefgegangen → ehrlich sagen + nochmal versuchen
+    msg.innerHTML = '';
+    msg.append('Beim Aufbauen der 3D-Welt ist ein Fehler passiert (' + String(err.message || err).slice(0, 120) + '). ');
+    const again = document.createElement('a');
+    again.href = location.pathname + '?lite';
+    again.textContent = 'Mit einfacher Grafik versuchen';
+    again.style.color = '#2dffc4';
+    msg.append(again, ' · ');
+    const reload = document.createElement('a');
+    reload.href = location.pathname;
+    reload.textContent = 'Neu laden';
+    reload.style.color = '#2dffc4';
+    msg.append(reload, document.createElement('br'), 'Solange kannst du die Automaten hier als Liste spielen:');
+  }
   const list = $('fallback-list');
   list.classList.remove('hidden');
   for (const m of [...MACHINES, ...Object.values(PROP_GAMES)]) {
@@ -735,7 +751,7 @@ function showFallback() {
 if (webglAvailable()) {
   init3D().catch((err) => {
     console.error(err);
-    showFallback();
+    showFallback(err);
   });
 } else {
   showFallback();
@@ -757,6 +773,11 @@ async function init3D() {
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.domElement.id = 'scene';
+  // Grafikkarte überlastet / Treiber neu gestartet → Hinweis statt schwarzem Bild
+  renderer.domElement.addEventListener('webglcontextlost', (e) => {
+    e.preventDefault();
+    toast('Die Grafik ist kurz ausgestiegen – bitte Seite neu laden (oder ?lite an die Adresse hängen).', '#ff3b3b', 15000);
+  });
   document.body.prepend(renderer.domElement);
 
   const scene = new THREE.Scene();

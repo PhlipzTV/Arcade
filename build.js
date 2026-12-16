@@ -3,6 +3,20 @@
 
 import * as THREE from 'three';
 
+// Ältere Browser (z. B. Safari vor Version 16) kennen "roundRect" beim Zeichnen nicht –
+// ohne diesen Ersatz bricht der Aufbau der Welt ab und es sieht aus, als könnte der Browser kein 3D.
+if (typeof CanvasRenderingContext2D !== 'undefined' && !CanvasRenderingContext2D.prototype.roundRect) {
+  CanvasRenderingContext2D.prototype.roundRect = function (x, y, w, h, r = 0) {
+    const k = Math.max(0, Math.min(Array.isArray(r) ? r[0] : r, Math.abs(w) / 2, Math.abs(h) / 2));
+    this.moveTo(x + k, y);
+    this.arcTo(x + w, y, x + w, y + h, k);
+    this.arcTo(x + w, y + h, x, y + h, k);
+    this.arcTo(x, y + h, x, y, k);
+    this.arcTo(x, y, x + w, y, k);
+    this.closePath();
+  };
+}
+
 export const FONT = '"Press Start 2P", monospace';     // Pixelschrift – nur noch für Automaten-Bildschirme
 export const SIGN = 'Orbitron, Rajdhani, sans-serif';   // Leuchtschilder
 export const UI = 'Rajdhani, Inter, sans-serif';         // Tafeln, Preisschilder
