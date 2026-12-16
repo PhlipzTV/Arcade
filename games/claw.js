@@ -73,7 +73,6 @@ export function start(canvas, { color, best, sound, tickets, pay }) {
       }
     }
 
-    if (state === 'ready' && pay && !pay()) return;   // neue Runde = Münze einwerfen
     if (state === 'ready' || state === 'move') {
       claw.x += claw.dir * 150 * dt;
       if (claw.x > W - 40) { claw.x = W - 40; claw.dir = -1; }

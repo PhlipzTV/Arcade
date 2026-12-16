@@ -621,6 +621,12 @@ body.touch #prompt b { border: none; color: var(--pink); }
 .game-head button { font-size: 12px; padding: 8px 14px; }
 
 /* Handy-Knöpfe */
+/* Pause-Knopf oben links (die Grundregel war beim Design-Umbau verloren gegangen → Knopf lag unter dem 3D-Bild) */
+#pause-btn { position: fixed; z-index: 6; top: 14px; left: 14px; width: 46px; height: 46px; padding: 0; }
+/* Steuerungs-Hinweis auf dem Handy, blendet sich nach 5 s aus */
+.touch-help { position: fixed; z-index: 5; left: 50%; transform: translateX(-50%); font-size: 12px; color: rgba(255, 255, 255, 0.6); pointer-events: none; white-space: nowrap; transition: opacity 1s; }
+.touch-help.fade { opacity: 0; }
+/* Handy-Knöpfe */
 #pause-btn, #pass-btn, #wardrobe-btn, #map-btn {
   display: grid;
   place-items: center;

@@ -329,7 +329,8 @@ async function openGame(machine) {
   }
 }
 
-function closeGame(relock) {
+// quiet = gleich geht das nächste Fenster auf → weder weiterlaufen noch Pause zeigen
+function closeGame(relock, quiet = false) {
   if (!inGame) return;
   stopGame?.();
   stopGame = null;
@@ -338,6 +339,7 @@ function closeGame(relock) {
   overlay.classList.add('hidden');
   jukebox.duck(false);
   onGameClosed();
+  if (quiet) return;
   if (relock && resumeWalking) resumeWalking();
   else showPause();
 }
@@ -489,7 +491,7 @@ function buyItem(it) {
     }
     if (it.job === 'dishes') {
       // Laden schließen und gleich das Spül-Spiel öffnen
-      setTimeout(() => { closeGame(true); setTimeout(() => openGame(DISHES), 60); }, 500);
+      setTimeout(() => { closeGame(false, true); openGame(DISHES); }, 500);
       return { ok: true, msg: 'Schnapp dir den Schwamm!' };
     }
   }
@@ -678,7 +680,12 @@ function showPause() {
 
 closeBtn.addEventListener('click', () => closeGame(true));
 if (TOUCH) closeBtn.textContent = '✕ Schließen';
-document.addEventListener('pointerlockerror', () => { if (!inGame) showPause(); });
+// Der Browser verweigert das Maus-Fangen kurz nach Esc (ca. 1 s) → Hinweis statt stillem Nichts
+document.addEventListener('pointerlockerror', () => {
+  if (inGame) return;
+  showPause();
+  toast('Kurz warten und nochmal auf „Weiter“ klicken', '#00e5ff', 2200);
+});
 setupGameTouch();
 window.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && inGame) closeGame(false);
@@ -745,6 +752,8 @@ async function init3D() {
   const P = new THREE.Vector3(SPAWN.x, 1.7, SPAWN.z);
   const aim = new THREE.Object3D();
   controls = new PointerLockControls(aim, document.body);
+  // requestPointerLock gibt in Chrome ein Promise zurück – abgelehnt = sonst rote Meldung in der Konsole
+  controls.lock = () => { try { document.body.requestPointerLock()?.catch?.(() => {}); } catch {} };
   controls.minPolarAngle = Math.PI / 2 - 0.5;    // nicht ganz nach oben schauen (Kamera würde im Boden landen)
   controls.maxPolarAngle = Math.PI / 2 + 0.8;    // nach unten = Kamera geht höher
   const hero = buildAvatar();                   // deine Figur
