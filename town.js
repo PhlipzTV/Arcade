@@ -7,15 +7,14 @@
 // für die Nacht sind sie einfach dunkler gemischt, nur Fenster und Neon leuchten.
 
 import * as THREE from 'three';
-import { NEON, basic, box, cyl, ball, group, canvasTex, neonText, neonSignTex, plane, buildCar } from './build.js';
+import { NEON, basic, box, cyl, ball, group, canvasTex, neonText, neonSignTex, plane } from './build.js';
 import { SHOPS } from './shops.js';
 import { glowSprite } from './money.js';
 import { buildAvatar, dressAvatar } from './avatar.js';
 import { itemModel } from './items3d.js';
 import * as BufferGeometryUtils from 'three/addons/utils/BufferGeometryUtils.js';
-import { surf, worldUV, shopFacade, GROUND_H, GROUND, MAT, tree as tree3d, lampPost, bench as bench3d, bollard, fountain, finishLeaves, LITE } from './townlook.js';
+import { surf, worldUV, shopFacade, GROUND_H, GROUND, MAT, tree as tree3d, lampPost, bench as bench3d, bollard, fountain, finishLeaves, LITE, planterBox, car as car3d, CAR_COLORS, tbox, roomMat, ROOM_UV, dressWall } from './townlook.js';
 
-const shade = (hex, f) => new THREE.Color(hex).multiplyScalar(f);
 const DOOR_W = 1.7;                    // Ladentür (Meter)
 const DOOR_H = 2.7;
 const SHOP_DEPTH = 9;
@@ -53,20 +52,6 @@ function blocker(parent, solid, x, z, w, d, h = 2) {
   m.geometry.dispose();
 }
 
-// Boden: große dunkle Fliesen mit feinen Fugen
-function floorTex([a, b]) {
-  const t = canvasTex(128, 128, (g) => {
-    for (let y = 0; y < 2; y++) for (let x = 0; x < 2; x++) {
-      g.fillStyle = (x + y) % 2 ? a : b;
-      g.fillRect(x * 64, y * 64, 64, 64);
-    }
-    g.fillStyle = 'rgba(255,255,255,0.06)';
-    for (const v of [0, 64]) { g.fillRect(v, 0, 2, 128); g.fillRect(0, v, 128, 2); }
-  });
-  t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  return t;
-}
-
 // Tapete innen
 // Raumfarben heller + wärmer mischen (so wirkt der Laden beleuchtet)
 const WARM = [0xe6, 0xd6, 0xbc];
@@ -75,24 +60,6 @@ const roomColor = (hex, k) => {
   const c = [n >> 16 & 255, n >> 8 & 255, n & 255].map((v, i) => Math.round(v + (WARM[i] - v) * k));
   return `rgb(${c.join(',')})`;
 };
-function wallpaperTex(shop) {
-  return canvasTex(128, 128, (g, w, h) => {
-    g.fillStyle = roomColor(shop.wall, 0.4);
-    g.fillRect(0, 0, w, h);
-    g.fillStyle = 'rgba(255,255,255,0.04)';
-    for (let x = 0; x < w; x += 64) g.fillRect(x, 0, 2, h);   // Wandpaneele
-    g.fillStyle = shop.sign;
-    g.globalAlpha = 0.5;
-    g.fillRect(0, 60, w, 2);                                  // feine Leuchtlinie
-    g.globalAlpha = 1;
-    const v = g.createLinearGradient(0, 0, 0, h);             // oben heller (Licht von der Decke)
-    v.addColorStop(0, 'rgba(255,235,200,0.18)'); v.addColorStop(1, 'rgba(0,0,0,0.12)');
-    g.fillStyle = v; g.fillRect(0, 0, w, h);
-    g.fillStyle = shop.trim;
-    g.fillRect(0, h - 14, w, 14);                             // Sockelleiste
-  });
-}
-
 // Speisekarte an der Rückwand
 function menuTex(shop) {
   return canvasTex(512, 320, (g, w, h) => {
@@ -160,14 +127,16 @@ function buildShop(scene, solid, shop, fx, fz, nx, nz) {
   const fh = 3.15 + (shop.name.length % 3) * 0.15;
   const H = GROUND_H + floors * fh;                     // so hoch wird das Haus wirklich
   const outside = surf(st.wall, st.tint);
-  const inside = new THREE.MeshBasicMaterial({ map: wallpaperTex(shop) });
-  const plain = basic(shade(shop.wall, 0.75));
+  // innen: verputzte Wände in einer warmen Ladenfarbe (gleiche gemalten Oberflächen wie draußen)
+  const roomTint = roomColor(shop.wall, 0.74);
+  const inside = roomMat('plaster', roomTint);
+  const plain = inside;
   const wall = (size, pos, innerFace, inMat = inside, collide = true) => {
     const mats = Array(6).fill(outside);
     mats[innerFace] = inMat;
     const geo = new THREE.BoxGeometry(...size);
     geo.translate(...pos);
-    worldUV(geo, TX_S[st.wall] ?? 1, innerFace);
+    worldUV(geo, TX_S[st.wall] ?? 1);
     geo.translate(-pos[0], -pos[1], -pos[2]);
     const m = new THREE.Mesh(geo, mats);
     m.position.set(...pos);
@@ -181,8 +150,11 @@ function buildShop(scene, solid, shop, fx, fz, nx, nz) {
   wall([t, H, D], [w / 2 - t / 2, H / 2, 0], 1);                          // rechts
   // vorne: oben Mauer (hinter den Fenstern), unten Schaufenster + offene Tür (kommt mit der Fassade)
   wall([w, H - GROUND_H, t], [0, GROUND_H + (H - GROUND_H) / 2, D / 2 - t / 2], 5, plain, false);   // oben: kein Hindernis (man läuft ja unten durch)
+  // Seitenwände außen: Fenster in den oberen Stockwerken + Gesims-Bänder (sonst wären sie kahl)
+  const rows = Array.from({ length: floors }, (_, f) => GROUND_H + f * fh + 0.9);
+  for (const side of ['+x', '-x']) dressWall(g, side, w / 2, D / 2 - 0.3, { rows, course: GROUND_H + 0.02, cornice: H - 0.25, trim: st.trim, lit: 0.4 });
   // Decke innen
-  const ceil = new THREE.Mesh(new THREE.PlaneGeometry(w - 2 * t, D - t), basic(new THREE.Color(roomColor(shop.wall, 0.5))));
+  const ceil = new THREE.Mesh(worldUV(new THREE.PlaneGeometry(w - 2 * t, D - t), ROOM_UV.plaster), roomMat('plaster', roomColor(shop.wall, 0.93)));
   ceil.rotation.x = Math.PI / 2;
   ceil.position.set(0, CEIL, t / 2);
   g.add(ceil);
@@ -198,9 +170,11 @@ function buildShop(scene, solid, shop, fx, fz, nx, nz) {
     g.add(pool);
   }
   // Boden
-  const ft = floorTex(shop.floor.map((c) => roomColor(c, 0.25)));
-  ft.repeat.set(w / 2, D / 2);
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(w - 2 * t, D - t), new THREE.MeshBasicMaterial({ map: ft }));
+  // Boden: Essens-Läden haben Fliesen, alle anderen Holzdielen
+  const food = ['pizza', 'diner', 'ice', 'donuts'].includes(shop.goods);
+  const fKind = food ? 'tiles' : 'planks';
+  const floorMat = food ? roomMat('tiles', 0xffffff, roomColor(shop.floor[0], 0.35), roomColor(shop.floor[1], 0.75)) : roomMat('planks', 0xf0e4d8);
+  const floor = new THREE.Mesh(worldUV(new THREE.PlaneGeometry(w - 2 * t, D - t), ROOM_UV[fKind]), floorMat);
   floor.rotation.x = -Math.PI / 2;
   floor.position.set(0, 0.012, t / 2);
   g.add(floor);
@@ -220,10 +194,22 @@ function buildShop(scene, solid, shop, fx, fz, nx, nz) {
   g.add(glow);
 
   // --- innen ---
+  // Holzvertäfelung unten an den Wänden, Leiste darüber, Sockel und Stuck unter der Decke
+  const panelC = new THREE.Color(0xf2dcc4).lerp(new THREE.Color(shop.trim), 0.15);
+  const innerW = w - 2 * t, innerD = D - t;
+  const wainscot = (len, x, z, rotY) => {
+    tbox(g, [len, 1.0, 0.04], 'wood', panelC, [x, 0.5, z], rotY);
+    tbox(g, [len, 0.05, 0.07], 'wood', 0xd8bc9c, [x, 1.02, z], rotY);
+    tbox(g, [len, 0.12, 0.06], 'wood', 0x9a7a60, [x, 0.06, z], rotY);
+    tbox(g, [len, 0.1, 0.1], 'plaster', 0xf4ece0, [x, CEIL - 0.05, z], rotY);
+  };
+  wainscot(innerW, 0, -D / 2 + t + 0.02, 0);
+  wainscot(innerD, -w / 2 + t + 0.02, t / 2, Math.PI / 2);
+  wainscot(innerD, w / 2 - t - 0.02, t / 2, Math.PI / 2);
   // Regale an den Seiten
   // offene Regale mit echten 3D-Waren (gleiche Modelle wie im Schau-Regal)
-  const frameMat = basic(0x2a2632);
-  const ledMat = basic(shop.sign);
+  const frameMat = roomMat('wood', 0xffe2c4);           // Holzregale
+  const ledMat = basic(0xffe6bc);                       // warmes Licht unter den Böden
   const goods = shop.items.filter((it) => it.effect !== 'job');
   for (const s of [-1, 1]) {
     const sx = s * (w / 2 - t - 0.25);
@@ -247,10 +233,12 @@ function buildShop(scene, solid, shop, fx, fz, nx, nz) {
   // Theke
   const cz = -D / 2 + 2.3;
   const cw = Math.min(w - 2.4, 5);
-  const counter = box(g, [cw, 1.05, 0.7], basic(shade(shop.trim, 0.9)), [0, 0.525, cz]);
+  // Theke: Holz mit Steinplatte und Messingleiste
+  const counter = tbox(g, [cw, 1.02, 0.7], 'wood', 0xe8c8a8, [0, 0.51, cz]);
   solid(counter);
-  box(g, [cw + 0.1, 0.06, 0.8], basic(0x2a2733), [0, 1.08, cz]);
-  box(g, [cw, 0.06, 0.02], basic(shop.sign), [0, 0.85, cz + 0.36]);
+  for (let i = 0; i < Math.floor(cw / 0.9); i++) tbox(g, [0.7, 0.62, 0.02], 'wood', 0xc8a07c, [-cw / 2 + 0.45 + i * 0.9 + (cw % 0.9) / 2, 0.55, cz + 0.36]);
+  tbox(g, [cw + 0.12, 0.06, 0.82], 'stone', 0xd8d2c8, [0, 1.05, cz]);
+  box(g, [cw, 0.03, 0.02], basic(0xc9a54a), [0, 0.15, cz + 0.36]);
   // Kasse
   box(g, [0.4, 0.25, 0.3], basic(0x2a2a33), [cw / 2 - 0.5, 1.24, cz]);
   box(g, [0.3, 0.12, 0.02], basic(0x2dffc4), [cw / 2 - 0.5, 1.3, cz + 0.16]);
@@ -262,9 +250,13 @@ function buildShop(scene, solid, shop, fx, fz, nx, nz) {
     for (const s of [-1, 1]) {
       const tx = s * (w / 2 - 1.9);
       const table = group(g, tx, -0.9);
-      cyl(table, 0.45, 0.45, 0.05, basic(0x24222c), [0, 0.75, 0], 24);
-      cyl(table, 0.05, 0.05, 0.75, basic(0x888888), [0, 0.37, 0], 8);
-      for (const dz of [-0.6, 0.6]) cyl(table, 0.18, 0.18, 0.06, basic(shop.sign), [0, 0.48, dz], 12);
+      cyl(table, 0.45, 0.45, 0.05, roomMat('wood', 0xf4d8b8), [0, 0.75, 0], 24);
+      cyl(table, 0.05, 0.05, 0.75, MAT.metal, [0, 0.37, 0], 8);
+      cyl(table, 0.25, 0.28, 0.03, MAT.metal, [0, 0.015, 0], 16);
+      for (const dz of [-0.6, 0.6]) {
+        cyl(table, 0.18, 0.18, 0.07, basic(0x6a2420), [0, 0.5, dz], 14);
+        cyl(table, 0.03, 0.03, 0.47, MAT.metal, [0, 0.235, dz], 6);
+      }
       solid(table);
     }
   }
@@ -273,9 +265,9 @@ function buildShop(scene, solid, shop, fx, fz, nx, nz) {
   let mannequin = null;
   if (shop.goods === 'clothes' || shop.goods === 'suits') {
     const px = w / 2 - 1.6, pz = -1.2;
-    const pod = cyl(g, 0.55, 0.6, 0.25, basic(shade(shop.trim, 0.9)), [px, 0.125, pz], 20);
+    const pod = cyl(g, 0.55, 0.6, 0.25, roomMat('wood', 0xe8c8a8), [px, 0.125, pz], 20);
     solid(pod);
-    cyl(g, 0.56, 0.56, 0.03, basic(shop.sign), [px, 0.25, pz], 20);
+    cyl(g, 0.56, 0.56, 0.03, basic(0xc9a54a), [px, 0.25, pz], 20);
     mannequin = buildAvatar();
     mannequin.position.set(px, 0.25, pz);
     mannequin.rotation.y = -0.6;
@@ -283,7 +275,7 @@ function buildShop(scene, solid, shop, fx, fz, nx, nz) {
     plane(g, neonSignTex('YOUR LOOK', shop.sign, 512, 128, 64), 1.6, 0.4, [px, 2.45, pz]);
     // Spiegel auf der anderen Seite
     const mx = -w / 2 + t + 0.03;
-    box(g, [0.06, 2.1, 1.1], basic(shade(shop.trim, 0.8)), [mx, 1.25, -1.6]);
+    box(g, [0.06, 2.1, 1.1], roomMat('wood', 0xd0a880), [mx, 1.25, -1.6]);
     const mirror = plane(g, canvasTex(64, 128, (c, cw, ch) => {
       const grd = c.createLinearGradient(0, 0, cw, ch);
       grd.addColorStop(0, '#cfe3f0'); grd.addColorStop(0.5, '#8fb0c8'); grd.addColorStop(1, '#d9ecf7');
@@ -331,6 +323,7 @@ function buildBowling(scene, solid, x, front) {
   box(g, [w - 0.9, 0.25, 0.25], paint, [0, 3.5, depth / 2 + 0.1]);
   for (let i = 1; i < 6; i++) box(g, [0.08, 3.3, 0.1], paint, [-(w - 1.2) / 2 + i * (w - 1.2) / 6, 1.7, depth / 2 + 0.06]);
   const trim = surf('stone', 0xd8d0c2);
+  for (const side of ['+x', '-x', '-z']) dressWall(g, side, w / 2, depth / 2, { rows: [4.3], wh: 1.8, ww: 1.4, gap: 3.2, course: 0.5, lit: 0.15 });
   box(g, [w + 0.3, 0.35, depth + 0.3], trim, [0, h + 0.17, 0]);
   box(g, [w + 0.15, 0.25, 0.4], trim, [0, 3.75, depth / 2 + 0.1]);
   plane(g, neonSignTex('BOWLING', '#ff3b3b'), 8, 2, [0, h - 2.2, depth / 2 + 0.06]);
@@ -371,11 +364,13 @@ function buildHouse(scene, solid, x, z, color, number, open = false) {
     box(leaf, [0.08, 0.08, 0.06], basic(0xffd23f), [0.5, 0, 0.06]);
   } else {
     // hohle Wände, innen helle Tapete
-    const wallIn = basic(0xd9c9b0);
+    const wallIn = roomMat('plaster', 0xf2e6d2);
     const wall = (size, pos, innerFace) => {
       const mats = Array(6).fill(side);
       mats[innerFace] = wallIn;
-      const m = new THREE.Mesh(new THREE.BoxGeometry(...size), mats);
+      const geo = new THREE.BoxGeometry(...size);
+      geo.translate(...pos); worldUV(geo, 0.35); geo.translate(-pos[0], -pos[1], -pos[2]);
+      const m = new THREE.Mesh(geo, mats);
       m.position.set(...pos);
       g.add(m);
       solid(m);
@@ -405,6 +400,8 @@ function buildHouse(scene, solid, x, z, color, number, open = false) {
     box(g, [1.8, 0.1, 0.28], trim, [sx, 2.2, d / 2 + 0.12]);
     box(g, [1.7, 0.18, 0.14], trim, [sx, 3.88, d / 2 + 0.07]);
   }
+  // Fenster auch an den Seiten und hinten
+  for (const side of ['+x', '-x', '-z']) dressWall(g, side, w / 2, d / 2, { rows: [2.3], wh: 1.4, ww: 1.3, gap: 2.8, course: 1.0, lit: 0.5 });
   for (const sx of [-1, 1]) box(g, [0.12, HOME_DOOR.h + 0.1, 0.16], MAT.frame, [sx * (HOME_DOOR.w / 2 + 0.06), (HOME_DOOR.h + 0.1) / 2, d / 2 + 0.06]);
   box(g, [HOME_DOOR.w + 0.36, 0.14, 0.2], MAT.frame, [0, HOME_DOOR.h + 0.12, d / 2 + 0.07]);
   box(g, [HOME_DOOR.w + 0.8, 0.12, 0.8], trim, [0, 0.06, d / 2 + 0.4]);          // Stufe
@@ -467,13 +464,8 @@ function bench(scene, solid, x, z, rot) {
 }
 
 function planter(scene, solid, x, z) {
-  const g = group(scene, x, z);
-  cyl(g, 0.45, 0.35, 0.7, basic(0x2b1f4a), [0, 0.35, 0], 12);
-  cyl(g, 0.46, 0.46, 0.05, basic(NEON.pink), [0, 0.7, 0], 12);
-  const bush = new THREE.Mesh(new THREE.IcosahedronGeometry(0.55, 1), basic(0x2c6a3a));
-  bush.position.y = 1.15;
-  g.add(bush);
-  solid(g);
+  planterBox(scene, x, z);
+  blocker(scene, solid, x, z, 0.95, 0.95, 0.7);
 }
 
 // ======================================================================
@@ -659,17 +651,22 @@ function buildParking(scene, solid, x0, front) {
     l.position.set(x0 + 1.5 + i * 2.8, 0.006, zBack + 2.5);
     scene.add(l);
   }
-  const colors = [NEON.yellow, null, NEON.purple, NEON.green, null, 0xffffff];
+  const colors = [CAR_COLORS[4], null, CAR_COLORS[2], CAR_COLORS[5], null, CAR_COLORS[3]];
   colors.forEach((c, i) => {
     if (c === null) return;
-    const car = buildCar(scene, c);
+    const car = car3d(c);
+    scene.add(car);
     car.position.set(x0 + 2.9 + i * 2.8, 0, zBack + 2.4);
     car.rotation.y = Math.PI / 2;
     solid(car);
   });
   const sign = group(scene, x0 + W - 1, front + 3.5);
-  cyl(sign, 0.06, 0.06, 2.6, basic(0x24242e), [0, 1.3, 0], 8);
-  box(sign, [0.9, 0.9, 0.06], basic(0x2a5fc4), [0, 2.7, 0]);
-  plane(sign, neonSignTex('P', '#ffffff', 256, 256, 160), 0.8, 0.8, [0, 2.7, 0.04]);
+  cyl(sign, 0.05, 0.05, 2.6, MAT.metal, [0, 1.3, 0], 8);
+  box(sign, [0.8, 0.8, 0.04], MAT.metal, [0, 2.7, -0.01]);
+  plane(sign, canvasTex(128, 128, (c, W, H) => {
+    c.fillStyle = '#e8e8e8'; c.fillRect(0, 0, W, H);
+    c.fillStyle = '#1f4fa8'; c.beginPath(); c.roundRect(6, 6, W - 12, H - 12, 10); c.fill();
+    c.fillStyle = '#ffffff'; c.font = 'bold 92px Arial, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('P', W / 2, H / 2 + 6);
+  }), 0.76, 0.76, [0, 2.7, 0.02]);
   solid(sign);
 }

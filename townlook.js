@@ -559,6 +559,167 @@ export function bollard(scene, x, z) {
   return m;
 }
 
+// Seiten- und Rückwände: Fenster mit Rahmen, Sims und Sturz, dazu Gesims-Bänder – damit keine Wand kahl ist.
+// Die Gruppe liegt auf einer Wand, die nach +z schaut (Mitte bei x = 0); der Aufrufer dreht und schiebt sie hin.
+//   rows: Höhen der Fensterbänke, cornice/course: Höhe der Gesims-Bänder (oder null)
+export function wallDress({ len, rows = [], wh = 1.6, ww = 1.1, gap = 2.7, trim = 0xd8d0c2, lit = 0.45, pane = null, cornice = null, course = null }) {
+  const geo = { trim: [], frame: [], lit: [], glass: [], pane: [] };
+  const B = (k, w, h, d, x, y, z) => { const b = new THREE.BoxGeometry(w, h, d); b.translate(x, y, z); worldUV(b, 0.5); geo[k].push(b); };
+  const cols = Math.max(1, Math.floor((len - 0.8) / gap));
+  for (const sill of rows) for (let i = 0; i < cols; i++) {
+    const x = -((cols - 1) * gap) / 2 + i * gap, ft = 0.075;
+    B('trim', ww + 0.3, 0.09, 0.16, x, sill - 0.045, 0.08);
+    B('trim', ww + 0.24, 0.2, 0.08, x, sill + wh + 0.1, 0.04);
+    B('frame', ww, ft, 0.08, x, sill + ft / 2, 0.04); B('frame', ww, ft, 0.08, x, sill + wh - ft / 2, 0.04);
+    B('frame', ft, wh, 0.08, x - ww / 2 + ft / 2, sill + wh / 2, 0.04); B('frame', ft, wh, 0.08, x + ww / 2 - ft / 2, sill + wh / 2, 0.04);
+    B('frame', ww, 0.05, 0.06, x, sill + wh * 0.56, 0.045); B('frame', 0.045, wh, 0.06, x, sill + wh / 2, 0.045);
+    const pg = new THREE.PlaneGeometry(ww - 0.1, wh - 0.1); pg.translate(x, sill + wh / 2, 0.012);
+    const on = !pane && R() < lit;
+    if (on) { const q = (R() * 4) | 0, uv = pg.attributes.uv; for (let k = 0; k < uv.count; k++) uv.setXY(k, (uv.getX(k) * 0.9 + 0.05 + (q % 2)) / 2, (uv.getY(k) * 0.9 + 0.05 + (q >> 1)) / 2); }
+    geo[pane ? 'pane' : on ? 'lit' : 'glass'].push(pg);
+  }
+  if (course !== null) B('trim', len, 0.22, 0.14, 0, course, 0.07);
+  if (cornice !== null) { B('trim', len + 0.1, 0.34, 0.3, 0, cornice - 0.17, 0.15); B('trim', len + 0.2, 0.1, 0.42, 0, cornice + 0.05, 0.21); }
+  const G = new THREE.Group();
+  for (const [l, m] of [[geo.trim, surf('stone', trim)], [geo.frame, MAT.frame], [geo.lit, MAT.lit], [geo.glass, MAT.glass], [geo.pane, pane]]) {
+    if (l.length) G.add(new THREE.Mesh(merge(l), m));
+  }
+  return G;
+}
+// Wand-Schmuck an eine Seite eines Kastens hängen: side = '+x' | '-x' | '+z' | '-z', (hx, hz) = halbe Größe
+export function dressWall(parent, side, hx, hz, opts) {
+  const len = side.endsWith('x') ? 2 * hz : 2 * hx;
+  const G = wallDress({ ...opts, len });
+  const k = side[0] === '+' ? 1 : -1;
+  if (side.endsWith('x')) { G.position.x = k * hx; G.rotation.y = k * Math.PI / 2; } else { G.position.z = k * hz; G.rotation.y = k > 0 ? 0 : Math.PI; }
+  parent.add(G);
+  return G;
+}
+
+// Pflanzkübel aus Stein mit Buchs-Busch (Blätter landen bei den Baum-Blättern = kein Extra-Aufwand)
+export function planterBox(scene, x, z, w = 0.9, d = 0.9) {
+  const G = new THREE.Group();
+  const body = new THREE.BoxGeometry(w, 0.62, d); body.translate(0, 0.31, 0); worldUV(body, 0.5);
+  const lip = new THREE.BoxGeometry(w + 0.08, 0.06, d + 0.08); lip.translate(0, 0.64, 0); worldUV(lip, 0.5);
+  G.add(new THREE.Mesh(merge([body, lip]), surf('stone', 0xb8b0a4)));
+  const soil = new THREE.Mesh(new THREE.PlaneGeometry(w - 0.1, d - 0.1), MAT.soil); soil.rotation.x = -Math.PI / 2; soil.position.y = 0.665; G.add(soil);
+  G.position.set(x, 0, z);
+  scene.add(G);
+  G.updateWorldMatrix(true, false);
+  shrub(G, 0, 0.75, 0, Math.min(w, d) * 0.5);
+  return G;
+}
+
+// ======================================================================
+//  Auto: Karosserie aus einem Seiten-Profil, Scheiben, Räder mit Felgen, Lichter.
+//  Länge entlang x, vorne = +x. Lackfarben eher echt als neon.
+// ======================================================================
+export const CAR_COLORS = [0x7a1c1c, 0x1c2a4a, 0x9aa0a6, 0x151515, 0xd8d0b8, 0x1f3a2c, 0x5a2a5a, 0x2a5a7a];
+const carGeo = {};
+function carParts() {
+  if (carGeo.body) return carGeo;
+  const W = 1.78;
+  const ext = (shape, depth, bevel) => {
+    const g = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: bevel && !LITE, bevelSize: 0.05, bevelThickness: 0.05, bevelSegments: 2, curveSegments: LITE ? 4 : 8 });
+    g.translate(0, 0, -depth / 2);
+    return g;
+  };
+  const body = new THREE.Shape();
+  body.moveTo(-2.12, 0.3); body.lineTo(2.08, 0.3); body.quadraticCurveTo(2.2, 0.32, 2.2, 0.52); body.lineTo(2.14, 0.76);
+  body.quadraticCurveTo(1.85, 0.86, 1.2, 0.9); body.lineTo(-1.7, 0.94); body.quadraticCurveTo(-2.12, 0.95, -2.17, 0.7); body.lineTo(-2.12, 0.3);
+  carGeo.body = ext(body, W - 0.1, true);
+  const cab = new THREE.Shape();
+  cab.moveTo(1.18, 0.88); cab.quadraticCurveTo(0.7, 1.2, 0.32, 1.36); cab.lineTo(-0.95, 1.39); cab.quadraticCurveTo(-1.4, 1.2, -1.66, 0.92); cab.lineTo(1.18, 0.88);
+  carGeo.cab = ext(cab, W - 0.34, false);
+  carGeo.roof = new THREE.BoxGeometry(1.2, 0.04, W - 0.36); carGeo.roof.translate(-0.32, 1.39, 0);
+  carGeo.pillar = new THREE.BoxGeometry(0.09, 0.47, 0.02);
+  const tire = new THREE.CylinderGeometry(0.34, 0.34, 0.24, LITE ? 12 : 20); tire.rotateX(Math.PI / 2);
+  const rim = new THREE.CylinderGeometry(0.2, 0.2, 0.02, LITE ? 10 : 16); rim.rotateX(Math.PI / 2);
+  const tires = [], rims = [];
+  for (const x of [-1.38, 1.36]) for (const z of [-1, 1]) {
+    tires.push(tire.clone().translate(x, 0.34, z * (W / 2 - 0.12)));
+    rims.push(rim.clone().translate(x, 0.34, z * (W / 2 - 0.0)));
+  }
+  carGeo.tires = merge(tires); carGeo.rims = merge(rims);
+  const bump = [new THREE.BoxGeometry(0.12, 0.16, W - 0.1).translate(2.18, 0.38, 0), new THREE.BoxGeometry(0.12, 0.16, W - 0.1).translate(-2.16, 0.38, 0), new THREE.BoxGeometry(0.04, 0.16, 0.9).translate(2.21, 0.6, 0)];
+  carGeo.trim = merge(bump);
+  carGeo.head = merge([-1, 1].map((z) => new THREE.BoxGeometry(0.05, 0.11, 0.34).translate(2.17, 0.66, z * 0.6)));
+  carGeo.tail = merge([-1, 1].map((z) => new THREE.BoxGeometry(0.05, 0.1, 0.36).translate(-2.17, 0.74, z * 0.6)));
+  return carGeo;
+}
+const paintCache = new Map();
+export function car(color = CAR_COLORS[0]) {
+  const P = carParts(), g = new THREE.Group();
+  if (!paintCache.has(color)) paintCache.set(color, M({ color, roughness: 0.32, metalness: 0.55, envMapIntensity: 1.1 }));
+  const paint = paintCache.get(color);
+  MAT.headlight ??= new THREE.MeshBasicMaterial({ color: 0xfff2d8 });
+  MAT.taillight ??= new THREE.MeshBasicMaterial({ color: 0xc41a1a });
+  g.add(new THREE.Mesh(P.body, paint), new THREE.Mesh(P.cab, MAT.glass), new THREE.Mesh(P.roof, paint),
+    new THREE.Mesh(P.tires, MAT.dark), new THREE.Mesh(P.rims, MAT.metal), new THREE.Mesh(P.trim, MAT.dark),
+    new THREE.Mesh(P.head, MAT.headlight), new THREE.Mesh(P.tail, MAT.taillight));
+  return g;
+}
+
+// ======================================================================
+//  Innenräume (Läden, Wohnung): gleicher Look wie draußen, aber ohne echtes Licht
+//  (MeshBasic = schnell; bake.js gibt ihnen eine feste Schattierung)
+// ======================================================================
+let PLANKS = null;
+function plankTex() {
+  const W = 512 * Q;
+  return texOf(canvas(W, W, (g) => {
+    const rows = 8, rh = W / rows;
+    for (let r = 0; r < rows; r++) {
+      let x = -R() * W * 0.5;
+      while (x < W) {
+        const len = W * rr(0.35, 0.7), l = rr(0.8, 1.12);
+        g.fillStyle = `rgb(${Math.round(128 * l)},${Math.round(84 * l)},${Math.round(52 * l)})`;
+        g.fillRect(x, r * rh, len, rh);
+        for (let k = 0; k < 7; k++) {
+          g.strokeStyle = `rgba(40,20,8,${0.08 + R() * 0.14})`; g.lineWidth = (1 + R() * 1.6) * Q; g.beginPath();
+          const y = r * rh + R() * rh;
+          g.moveTo(x, y); g.bezierCurveTo(x + len * 0.3, y + rr(-3, 3) * Q, x + len * 0.7, y + rr(-3, 3) * Q, x + len, y + rr(-2, 2) * Q); g.stroke();
+        }
+        g.fillStyle = 'rgba(20,10,4,0.55)'; g.fillRect(x, r * rh, 2 * Q, rh);
+        x += len;
+      }
+      g.fillStyle = 'rgba(20,10,4,0.6)'; g.fillRect(0, r * rh, W, 2 * Q);
+    }
+    speckle(g, W, W, 8000, 0.08);
+  }));
+}
+function tileTex(a, b) {
+  const W = 256 * Q, n = 4, t = W / n;
+  return texOf(canvas(W, W, (g) => {
+    g.fillStyle = '#a8a294'; g.fillRect(0, 0, W, W);
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+      const c = new THREE.Color((x + y) % 2 ? a : b).multiplyScalar(rr(0.92, 1.05));
+      g.fillStyle = '#' + c.getHexString();
+      g.fillRect(x * t + 1.5 * Q, y * t + 1.5 * Q, t - 3 * Q, t - 3 * Q);
+    }
+    blotch(g, W, W, 10, 0.08, true); speckle(g, W, W, 3000, 0.06);
+  }));
+}
+// Wie groß ein Bild-Durchgang in Metern ist (für worldUV)
+export const ROOM_UV = { planks: 0.45, tiles: 0.5, wood: 0.8, plaster: 0.35, stone: 0.5, brick: 1, brick2: 1, slate: 1.2 };
+export function roomMat(kind, color = 0xffffff, a, b) {
+  const c = new THREE.Color(color);
+  return once(`room|${kind}|${c.getHex()}|${a}|${b}`, () => {
+    const map = kind === 'planks' ? (PLANKS ??= plankTex()) : kind === 'tiles' ? tileTex(a, b) : kind === 'wood' ? MAT.wood.map : TX[kind].map;
+    return new THREE.MeshBasicMaterial({ map, color: c });
+  });
+}
+// Kasten mit Oberfläche in echter Größe (Textur wiederholt sich je Meter, statt gestreckt zu werden)
+export function tbox(parent, size, kind, color, pos, rotY = 0) {
+  const geo = new THREE.BoxGeometry(...size);
+  worldUV(geo, ROOM_UV[kind] ?? 1);
+  const m = new THREE.Mesh(geo, roomMat(kind, color));
+  m.position.set(...pos);
+  m.rotation.y = rotY;
+  parent.add(m);
+  return m;
+}
+
 // ======================================================================
 //  Brunnen aus Stein mit Wasser, Wasserfällen und Sprühnebel
 // ======================================================================

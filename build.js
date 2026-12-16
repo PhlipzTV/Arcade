@@ -139,19 +139,4 @@ export function plane(parent, tex, w, h, [x, y, z], rotY = 0) {
 }
 
 
-// Ein Auto (Länge entlang x, Front zeigt nach +x)
-export function buildCar(scene, color) {
-  const g = new THREE.Group();
-  const paint = std(color, { roughness: 0.3, metalness: 0.4, emissive: color, emissiveIntensity: 0.45 });   // leuchtet etwas – draußen gibt es kaum Licht
-  box(g, [3.6, 0.6, 1.6], paint, [0, 0.55, 0]);
-  box(g, [2.0, 0.5, 1.4], std(0x1a1a2a, { roughness: 0.1, emissive: 0x23324a }), [-0.2, 1.1, 0]);
-  for (const x of [-1.2, 1.2]) for (const z of [-0.8, 0.8]) {
-    const w = cyl(g, 0.32, 0.32, 0.25, std(0x111111), [x, 0.32, z], 16);
-    w.rotation.x = Math.PI / 2;
-  }
-  box(g, [3.4, 0.04, 1.5], basic(color), [0, 0.12, 0]);          // Unterboden-Neon
-  box(g, [0.05, 0.15, 1.2], basic(0xffffee), [1.81, 0.6, 0]);    // Scheinwerfer
-  box(g, [0.05, 0.12, 1.2], basic(0xff2020), [-1.81, 0.6, 0]);   // Rücklicht
-  scene.add(g);
-  return g;
-}
+// (Autos baut jetzt townlook.js → car())

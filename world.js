@@ -3,10 +3,10 @@
 
 import * as THREE from 'three';
 import {
-  FONT, NEON, std, basic, glassMat, box, cyl, ball, group, canvasTex, neonText, neonSignTex, boardTex, row, plane, buildCar,
+  FONT, NEON, std, basic, glassMat, box, cyl, ball, group, canvasTex, neonText, neonSignTex, boardTex, row, plane,
 } from './build.js';
 import { buildTown } from './town.js';
-import { initLook, GROUND, worldUV, skyDome, surf, LITE } from './townlook.js';
+import { initLook, GROUND, worldUV, skyDome, surf, LITE, car as car3d, CAR_COLORS, MAT, tbox, roomMat, ROOM_UV, dressWall, merge } from './townlook.js';
 import { itemModel } from './items3d.js';
 import { createCoins, createBeacon, glowSprite } from './money.js';
 
@@ -393,7 +393,7 @@ function buildHall(scene, aniso, pulse, solid) {
 
   // Wände: innen dunkel-lila, außen etwas heller
   const inMat = std(0x1a1030, { roughness: 0.85 });
-  const outMat = surf('plaster', 0x5e4c86);       // außen: Putz (townlook.js), lila gestrichen
+  const outMat = surf('brick', 0x9a8aa8);         // außen: Backstein (townlook.js), etwas ins Lila – die Halle sticht heraus
   // Reihenfolge der Seiten eines Kastens: +x, -x, +y, -y, +z, -z
   const wallBox = (size, pos, innerSide) => {
     const mats = Array(6).fill(outMat);
@@ -433,17 +433,21 @@ function buildHall(scene, aniso, pulse, solid) {
     strip(doorW / 2 + sideLen / 2, y, d / 2 - 0.03, sideLen, 0.06, NEON.purple);
   }
 
-  // Neon außen: Kante oben, Ecken, Türrahmen
-  const fz = FACADE + 0.04;
-  box(scene, [w + 2 * t, 0.1, 0.08], basic(NEON.pink), [0, h - 0.1, fz]);
-  for (const x of [-(w / 2 + t), w / 2 + t]) box(scene, [0.1, h, 0.1], basic(NEON.cyan), [x, h / 2, fz]);
-  for (const x of [-(doorW / 2 + 0.05), doorW / 2 + 0.05]) {
-    box(scene, [0.1, doorH, 0.1], basic(NEON.cyan), [x, doorH / 2, fz]);
-  }
-  box(scene, [doorW + 0.2, 0.1, 0.1], basic(NEON.cyan), [0, doorH, fz]);
+  // Echtes Gebäude drumherum: Sockel, Pfeiler, Gesims, Attika, Tür aus Stein, Fenster an den Seiten
+  buildHallShell(scene, outMat);
 
-  // Großes Schild über der Tür
-  const outSign = plane(scene, facadeSignTex(), 10, 2.5, [0, h - 1.4, fz + 0.01]);
+  // Neon außen: Kante unter dem Gesims, Ecken, Türrahmen (vor den Stein-Teilen)
+  const fz = FACADE + 0.04;
+  box(scene, [w + 2 * t - 1.4, 0.08, 0.08], basic(NEON.pink), [0, h - 0.34, fz]);
+  for (const x of [-(w / 2 + t), w / 2 + t]) box(scene, [0.1, h - 0.3, 0.1], basic(NEON.cyan), [x, (h - 0.3) / 2, FACADE + 0.22]);
+  for (const x of [-(doorW / 2 + 0.05), doorW / 2 + 0.05]) {
+    box(scene, [0.1, doorH, 0.1], basic(NEON.cyan), [x, doorH / 2, FACADE + 0.2]);
+  }
+  box(scene, [doorW + 0.2, 0.1, 0.1], basic(NEON.cyan), [0, doorH, FACADE + 0.2]);
+
+  // Großes Schild über der Tür (auf einer dunklen Schildtafel)
+  box(scene, [8.4, 2.2, 0.08], MAT.dark, [0, 4.75, FACADE + 0.04]);
+  const outSign = plane(scene, facadeSignTex(), 8, 2, [0, 4.75, FACADE + 0.09]);
   pulse.push(outSign.material);
   // "OPEN"-Schild neben der Tür
   scene.userData.openSign = plane(scene, neonSignTex('OPEN', '#ff3b3b', 512, 256, 90), 1.6, 0.8, [3.4, 2.2, fz + 0.01]).material;
@@ -475,6 +479,44 @@ function buildHall(scene, aniso, pulse, solid) {
     scene.add(l);
     scene.userData.lights.push(l);
   }
+}
+
+// Die Halle von außen: ein Backsteinbau wie die Häuser in der Stadt, aber mit Neon (sticht heraus)
+function buildHallShell(scene, brick) {
+  const { w, d, h, wall: t, doorW, doorH } = HALL;
+  const X = w / 2 + t, Z = d / 2 + t;                  // Außenmaße (halb)
+  const stone = [], bricks = [];
+  const S = (list, size, pos) => { const g = new THREE.BoxGeometry(...size); g.translate(...pos); worldUV(g, list === stone ? 0.5 : 1); list.push(g); };
+  // Sockel ringsum (vorne mit Lücke für die Tür)
+  S(stone, [2 * X + 0.16, 0.6, 0.08], [0, 0.3, -Z - 0.04]);
+  for (const k of [-1, 1]) S(stone, [0.08, 0.6, 2 * Z + 0.16], [k * (X + 0.04), 0.3, 0]);
+  const sideL = X - (doorW / 2 + 0.4);
+  for (const k of [-1, 1]) S(stone, [sideL, 0.6, 0.08], [k * (doorW / 2 + 0.4 + sideL / 2), 0.3, Z + 0.04]);
+  // Kranzgesims (ringsum) + Attika aus Backstein mit Steinabdeckung
+  for (const k of [-1, 1]) {
+    S(stone, [2 * X + 0.5, 0.34, 0.25], [0, h - 0.03, k * (Z + 0.125)]);
+    S(stone, [0.25, 0.34, 2 * Z], [k * (X + 0.125), h - 0.03, 0]);
+    S(bricks, [2 * X, 0.75, 0.3], [0, h + 0.5, k * (Z - 0.15)]);
+    S(bricks, [0.3, 0.75, 2 * Z - 0.6], [k * (X - 0.15), h + 0.5, 0]);
+    S(stone, [2 * X + 0.1, 0.08, 0.4], [0, h + 0.91, k * (Z - 0.15)]);
+    S(stone, [0.4, 0.08, 2 * Z], [k * (X - 0.15), h + 0.91, 0]);
+  }
+  // Pfeiler vorne an den Ecken + Stein-Umrahmung der Tür
+  for (const k of [-1, 1]) {
+    S(stone, [0.7, h - 0.2, 0.18], [k * (X - 0.35), (h - 0.2) / 2, Z + 0.09]);
+    S(stone, [0.4, doorH + 0.3, 0.14], [k * (doorW / 2 + 0.2), (doorH + 0.3) / 2, Z + 0.07]);
+  }
+  S(stone, [doorW + 1.0, 0.3, 0.16], [0, doorH + 0.15, Z + 0.08]);
+  // Pfeiler an den Seiten (zwischen den Fenstern) und hinten
+  for (let i = 0; i < 8; i++) for (const k of [-1, 1]) S(stone, [0.16, h - 0.2, 0.55], [k * (X + 0.08), (h - 0.2) / 2, -11.9 + i * 3.4]);
+  for (const x of [-8.5, -5.1, -1.7, 1.7, 5.1, 8.5]) S(stone, [0.55, h - 0.2, 0.16], [x, (h - 0.2) / 2, -Z - 0.08]);
+  scene.add(new THREE.Mesh(merge(stone), surf('stone', 0xc8c0b4)));
+  scene.add(new THREE.Mesh(merge(bricks), brick));
+  // hohe Fenster an den Seiten und hinten – dahinter schimmert lila Neon
+  const glow = new THREE.MeshBasicMaterial({ color: 0x3a1a5c });
+  const shell = new THREE.Group();
+  scene.add(shell);
+  for (const side of ['+x', '-x', '-z']) dressWall(shell, side, X, Z, { rows: [2.6], wh: 2.2, ww: 1.4, gap: 3.4, pane: glow, course: 0.6 });
 }
 
 function carpetTexture(aniso) {
@@ -1027,10 +1069,11 @@ function buildHallOfFame(scene) {
 // ======================================================================
 function buildCars(scene) {
   const cars = [
-    { g: buildCar(scene, NEON.pink), lane: STREET_Z + 1.7, dir: 1 },
-    { g: buildCar(scene, NEON.cyan), lane: STREET_Z - 1.7, dir: -1 },
+    { g: car3d(CAR_COLORS[1]), lane: STREET_Z + 1.7, dir: 1 },
+    { g: car3d(CAR_COLORS[0]), lane: STREET_Z - 1.7, dir: -1 },
   ];
   for (const car of cars) {
+    scene.add(car.g);
     car.g.position.set(-car.dir * 140, 0, car.lane);
     car.g.rotation.y = car.dir > 0 ? 0 : Math.PI;
     car.wait = 2 + Math.random() * 6;
@@ -1390,49 +1433,67 @@ function buildApartment(scene, solid, house) {
   const { x: cx, z: cz, w, d } = house;
   const L = cx - w / 2 + 0.2, R = cx + w / 2 - 0.2, B = cz - d / 2 + 0.2, F = cz + d / 2 - 0.2;
   const CEIL = 3.2;
-  // Boden (Holz) + Decke
-  const wood = canvasTex(128, 128, (g, W, H) => {
-    for (let i = 0; i < 8; i++) {
-      g.fillStyle = i % 2 ? '#8a5a34' : '#7a4e2c';
-      g.fillRect(0, i * 16, W, 16);
-      g.fillStyle = 'rgba(0,0,0,0.2)';
-      g.fillRect((i * 37) % W, i * 16, 2, 16);
-    }
-  });
-  wood.wrapS = wood.wrapT = THREE.RepeatWrapping;
-  wood.repeat.set(3, 3);
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(w - 0.4, d - 0.4), new THREE.MeshBasicMaterial({ map: wood }));
+  // Boden (Dielen) + Decke (Putz) – gleicher Look wie die Läden (townlook.js)
+  const floor = new THREE.Mesh(worldUV(new THREE.PlaneGeometry(w - 0.4, d - 0.4), ROOM_UV.planks), roomMat('planks', 0xf0e4d8));
   floor.rotation.x = -Math.PI / 2;
   floor.position.set(cx, 0.012, cz);
   scene.add(floor);
-  const ceil = new THREE.Mesh(new THREE.PlaneGeometry(w - 0.4, d - 0.4), basic(0xcfc2ad));
+  const ceil = new THREE.Mesh(worldUV(new THREE.PlaneGeometry(w - 0.4, d - 0.4), ROOM_UV.plaster), roomMat('plaster', 0xfff6ea));
   ceil.rotation.x = Math.PI / 2;
   ceil.position.set(cx, CEIL, cz);
   scene.add(ceil);
-  box(scene, [0.8, 0.05, 0.8], basic(0xfff3d6), [cx, CEIL - 0.03, cz]);
+  // runde Deckenlampe
+  const lamp = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.36, 0.08, 24), basic(0xfff3d6));
+  lamp.position.set(cx, CEIL - 0.05, cz);
+  scene.add(lamp);
   const light = new THREE.PointLight(0xffd9a0, 10, 9, 2);
   light.position.set(cx, CEIL - 0.4, cz);
   light.visible = false;               // an nur, wenn du drin bist (siehe setLightZone)
   scene.add(light);
-  // Teppich
-  const rug = new THREE.Mesh(new THREE.CircleGeometry(1.4, 28), basic(0x8a3dff));
+  // Holzvertäfelung unten, Sockelleiste und Stuck an den Wänden (vorne nur Sockel + Stuck, da ist die Tür)
+  const room = group(scene, cx, cz);
+  const IW = R - L, ID = F - B;
+  const panel = (len, x, z, rotY, front) => {
+    if (!front) {
+      tbox(room, [len, 1.0, 0.04], 'wood', 0xeed4b8, [x, 0.5, z], rotY);
+      tbox(room, [len, 0.05, 0.07], 'wood', 0xd8bc9c, [x, 1.02, z], rotY);
+    }
+    tbox(room, [len, 0.12, 0.06], 'wood', 0x9a7a60, [x, 0.06, z], rotY);
+    tbox(room, [len, 0.1, 0.1], 'plaster', 0xf4ece0, [x, CEIL - 0.05, z], rotY);
+  };
+  panel(IW, 0, B - cz + 0.02, 0);
+  panel(ID, L - cx + 0.02, 0, Math.PI / 2);
+  panel(ID, R - cx - 0.02, 0, Math.PI / 2);
+  for (const s of [-1, 1]) panel((IW - 1.4) / 2, s * (0.7 + (IW - 1.4) / 4), F - cz - 0.02, 0, true);
+  // Teppich: gedecktes Rot mit Rand
+  const rug = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 1.8), basic(0x5a2630));
   rug.rotation.x = -Math.PI / 2;
-  rug.position.set(cx, 0.02, cz + 0.6);
+  rug.position.set(cx, 0.018, cz + 0.6);
   scene.add(rug);
+  const rugIn = new THREE.Mesh(new THREE.PlaneGeometry(2.3, 1.5), basic(0x8a4048));
+  rugIn.rotation.x = -Math.PI / 2;
+  rugIn.position.set(cx, 0.02, cz + 0.6);
+  scene.add(rugIn);
 
-  // Kleiderschrank (linke Wand)
+  // Kleiderschrank aus Holz (linke Wand)
   const ward = group(scene, L + 0.35, cz - 0.4);
-  box(ward, [0.7, 2.3, 1.6], basic(0x5a3a22), [0, 1.15, 0]);
-  box(ward, [0.02, 2.1, 0.02], basic(0x2a1a10), [0.36, 1.15, 0]);
-  for (const s of [-1, 1]) box(ward, [0.04, 0.25, 0.04], basic(0xffd23f), [0.37, 1.2, s * 0.12]);
+  tbox(ward, [0.7, 2.3, 1.6], 'wood', 0xd8b090, [0, 1.15, 0]);
+  tbox(ward, [0.76, 0.08, 1.66], 'wood', 0xb08868, [0, 2.32, 0]);
+  box(ward, [0.02, 2.1, 0.02], basic(0x3a2416), [0.36, 1.15, 0]);
+  for (const s of [-1, 1]) {
+    tbox(ward, [0.02, 0.9, 0.6], 'wood', 0xe8c8a8, [0.36, 1.7, s * 0.4]);
+    tbox(ward, [0.02, 0.9, 0.6], 'wood', 0xe8c8a8, [0.36, 0.6, s * 0.4]);
+    box(ward, [0.04, 0.25, 0.04], basic(0xc9a54a), [0.38, 1.2, s * 0.12]);
+  }
   plane(scene, neonSignTex('WARDROBE', '#ff4fa3', 1024, 256, 100), 1.4, 0.35, [L + 0.03, 2.65, cz - 0.4], Math.PI / 2);
   solid(ward);
 
   // Regal mit deinen Preisen (Rückwand)
   const shelfG = group(scene, cx, B + 0.25);
-  for (const y of [0.9, 1.7]) box(shelfG, [4.2, 0.06, 0.4], basic(0x6b4422), [0, y, 0]);
-  for (const x of [-2.1, 2.1]) box(shelfG, [0.06, 1.9, 0.4], basic(0x6b4422), [x, 0.95, 0]);
-  plane(scene, neonSignTex('MY PRIZES', '#2dffc4', 1024, 256, 100), 2.2, 0.55, [cx, 2.4, B + 0.03]);
+  tbox(shelfG, [4.2, 1.9, 0.03], 'wood', 0xb08868, [0, 0.95, -0.2]);
+  for (const y of [0.1, 0.9, 1.7]) tbox(shelfG, [4.2, 0.06, 0.4], 'wood', 0xe8c8a8, [0, y, 0]);
+  for (const x of [-2.1, 2.1]) tbox(shelfG, [0.06, 1.9, 0.4], 'wood', 0xd8b090, [x, 0.95, 0]);
+  plane(scene, neonSignTex('MY PRIZES', '#2dffc4', 1024, 256, 100), 2.2, 0.55, [cx, 2.4, B + 0.06]);
   solid(shelfG);
   const shelfItems = new THREE.Group();
   shelfItems.userData.dynamic = true;
@@ -1441,18 +1502,19 @@ function buildApartment(scene, solid, house) {
 
   // Bett (rechte Wand hinten)
   const bed = group(scene, R - 0.8, B + 1.4);
-  box(bed, [1.5, 0.45, 2.3], basic(0x5a3a22), [0, 0.225, 0]);
+  tbox(bed, [1.5, 0.45, 2.3], 'wood', 0xd0a880, [0, 0.225, 0]);
   box(bed, [1.4, 0.18, 2.2], basic(0xf4efe6), [0, 0.54, 0]);
-  box(bed, [1.42, 0.2, 1.4], basic(0x2b8cff), [0, 0.6, 0.35]);
+  box(bed, [1.42, 0.2, 1.4], basic(0x34507a), [0, 0.6, 0.35]);
   box(bed, [0.9, 0.14, 0.45], basic(0xffffff), [0, 0.7, -0.8]);
-  box(bed, [1.5, 0.9, 0.08], basic(0x5a3a22), [0, 0.6, -1.15]);
+  tbox(bed, [1.5, 1.1, 0.08], 'wood', 0xb08868, [0, 0.7, -1.15]);
   solid(bed);
 
   // Sofa + Fernseher
   const sofa = group(scene, cx - 0.9, cz + 1.4, Math.PI / 2);   // schaut zum Fernseher
-  box(sofa, [2.0, 0.45, 0.8], basic(0xc41f6a), [0, 0.3, 0]);
-  box(sofa, [2.0, 0.55, 0.2], basic(0xa0185a), [0, 0.7, -0.35]);
-  for (const s of [-1, 1]) box(sofa, [0.2, 0.6, 0.8], basic(0xa0185a), [s * 1.0, 0.4, 0]);
+  box(sofa, [2.0, 0.45, 0.8], basic(0x4a5a6a), [0, 0.3, 0]);
+  box(sofa, [2.0, 0.55, 0.2], basic(0x3c4a58), [0, 0.7, -0.35]);
+  for (const s of [-1, 1]) box(sofa, [0.2, 0.6, 0.8], basic(0x3c4a58), [s * 1.0, 0.4, 0]);
+  for (const s of [-1, 1]) box(sofa, [0.4, 0.35, 0.12], basic(0xc9a54a), [s * 0.5, 0.65, -0.22]);
   solid(sofa);
   const tvTex = canvasTex(512, 288, (g, W, H) => {
     g.fillStyle = '#05020a'; g.fillRect(0, 0, W, H);
@@ -1461,7 +1523,7 @@ function buildApartment(scene, solid, house) {
     neonText(g, 'ALLEY TV', W / 2, 200, 44, '#00e5ff', 16);
   });
   const tvStand = group(scene, R - 0.3, cz + 1.4);
-  box(tvStand, [0.5, 0.5, 1.4], basic(0x3a2a20), [0, 0.25, 0]);
+  tbox(tvStand, [0.5, 0.5, 1.4], 'wood', 0xb08868, [0, 0.25, 0]);
   box(tvStand, [0.08, 0.75, 1.3], basic(0x111111), [0, 0.95, 0]);
   solid(tvStand);
   plane(scene, tvTex, 1.2, 0.68, [R - 0.35, 0.95, cz + 1.4], -Math.PI / 2);
